@@ -10,7 +10,7 @@ screen, GST always computed as intra-state, and a storage design that would
 silently lose data once a few CVs were uploaded. This version fixes all of
 that with a real API, a real database, and per-tenant data isolation enforced
 in every query — not just in the UI.
-
+ 
 ## Architecture
 
 ```
