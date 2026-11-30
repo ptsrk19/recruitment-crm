@@ -5,7 +5,7 @@ import { todayStr, fmtDate } from "../../utils/format";
 import { Btn, Field, Input, Sel, Textarea, Modal, Avatar, Badge, ScorePill, Tag, Empty, STAGES } from "../../components/ui";
 import Icon from "../../components/Icon";
 
-const defaults = { name: "", email: "", phone: "", role: "", status: "CV Submitted", tags: "", notes: "", jobId: "", clientId: "", recruiterId: "", createdAt: todayStr(), aiScore: "" };
+const defaults = { name: "", email: "", phone: "", role: "", status: "CV Submitted", tags: "", notes: "", jobId: "", clientId: "", recruiterId: "", createdAt: todayStr(), aiScore: "", currentCtc: "", expectedCtc: "", noticePeriod: "", noticePeriodOther: "", lastWorkingDate: "", offerDoj: "", offeredCtc: "", confirmedDoj: "" };
 
 export default function AdminCandidates() {
   const toast = useToast();
@@ -179,6 +179,29 @@ export default function AdminCandidates() {
             <Field label="AI Score (0–100)"><Input type="number" min={0} max={100} value={form.aiScore} onChange={(e) => setForm({ ...form, aiScore: e.target.value })} /></Field>
           </div>
           <Field label="Skills (comma separated)"><Input value={form.tags || ""} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
+
+          <div style={{ borderTop: "1px solid #eee", marginTop: 14, paddingTop: 14 }}>
+            <strong style={{ fontSize: 13 }}>Compensation & Notice Period</strong>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 10 }}>
+              <Field label="Current CTC (₹)"><Input type="number" value={form.currentCtc ?? ""} onChange={(e) => setForm({ ...form, currentCtc: e.target.value })} /></Field>
+              <Field label="Expected CTC (₹)"><Input type="number" value={form.expectedCtc ?? ""} onChange={(e) => setForm({ ...form, expectedCtc: e.target.value })} /></Field>
+              <Field label="Notice Period">
+                <Sel value={form.noticePeriod || ""} onChange={(e) => setForm({ ...form, noticePeriod: e.target.value })}>
+                  <option value="">Select…</option>
+                  {["Immediate joiner","7 days","15 days","30 days","45 days","60 days","90 days","Service notice","Other"].map(v => <option key={v}>{v}</option>)}
+                </Sel>
+              </Field>
+              {form.noticePeriod === "Service notice" && <Field label="Last Working Date"><Input type="date" value={form.lastWorkingDate || ""} onChange={(e) => setForm({ ...form, lastWorkingDate: e.target.value })} /></Field>}
+              {form.noticePeriod === "Other" && <Field label="Specify notice period"><Input value={form.noticePeriodOther || ""} onChange={(e) => setForm({ ...form, noticePeriodOther: e.target.value })} /></Field>}
+            </div>
+          </div>
+          {(form.status === "Offer" || form.status === "Placed") && <div style={{ borderTop: "1px solid #eee", marginTop: 14, paddingTop: 14 }}>
+            <strong style={{ fontSize: 13 }}>{form.status === "Offer" ? "Offer Details" : "Placement Details"}</strong>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 10 }}>
+              <Field label={form.status === "Offer" ? "Expected DOJ" : "Confirmed DOJ"}><Input type="date" value={form.status === "Offer" ? (form.offerDoj || "") : (form.confirmedDoj || "")} onChange={(e) => setForm({ ...form, [form.status === "Offer" ? "offerDoj" : "confirmedDoj"]: e.target.value })} /></Field>
+              <Field label="Offered CTC (₹)"><Input type="number" value={form.offeredCtc ?? ""} onChange={(e) => setForm({ ...form, offeredCtc: e.target.value })} /></Field>
+            </div>
+          </div>}
           <Field label="Notes"><Textarea value={form.notes || ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
             <Btn variant="secondary" onClick={() => setModal(null)}>Cancel</Btn>
