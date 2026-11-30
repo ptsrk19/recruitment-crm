@@ -30,10 +30,10 @@ export default function Login() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: "linear-gradient(145deg,#1E1B4B 0%,#065F46 100%)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "system-ui,sans-serif", padding: 24 }}>
-      <form onSubmit={submit} style={{ background: "#fff", borderRadius: 20, padding: "40px", width: "100%", maxWidth: 420, boxShadow: "0 32px 80px #0004" }}>
+    <div style={{ minHeight: "100vh", background: "linear-gradient(145deg,#172536 0%,#294F6B 100%)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "system-ui,sans-serif", padding: 24 }}>
+      <form onSubmit={submit} style={{ background: "#fff", borderRadius: 12, padding: "36px", width: "100%", maxWidth: 420, boxShadow: "0 32px 80px #0004" }}>
         <div style={{ textAlign: "center", marginBottom: 24 }}>
-          <h1 style={{ margin: "0 0 6px", fontSize: 24, fontWeight: 900, color: "#1E1B4B" }}>Recruitment CRM</h1>
+          <h1 style={{ margin: "0 0 6px", fontSize: 24, fontWeight: 900, color: "#172536" }}>Recruitment CRM</h1>
           <p style={{ margin: 0, color: "#888", fontSize: 14 }}>Sign in to your workspace</p>
         </div>
         {err && <div style={{ background: "#FEE2E2", color: "#DC2626", padding: "10px 14px", borderRadius: 8, marginBottom: 14, fontSize: 13 }}>{err}</div>}
@@ -47,7 +47,7 @@ export default function Login() {
           {busy ? "Signing in…" : "Sign In"}
         </Btn>
         <p style={{ textAlign: "center", marginTop: 18, fontSize: 13, color: "#888" }}>
-          New agency? <Link to="/register" style={{ color: "#6366F1", fontWeight: 600 }}>Set up your workspace</Link>
+          New agency? <Link to="/register" style={{ color: "#356A8A", fontWeight: 600 }}>Set up your workspace</Link>
         </p>
       </form>
     </div>
