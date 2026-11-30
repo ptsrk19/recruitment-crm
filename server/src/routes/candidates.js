@@ -2,7 +2,8 @@ const router = require("express").Router();
 const multer = require("multer");
 const prisma = require("../lib/prisma");
 const { auth, requireRole } = require("../middleware/auth");
-const { todayStr } = require("../lib/dates");
+const { todayStr, addDays } = require("../lib/dates");
+const { computeFee } = require("../lib/billing");
 
 router.use(auth);
 
@@ -47,6 +48,14 @@ router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
       aiScore: b.aiScore ? Number(b.aiScore) : null,
       tags: b.tags || [],
       notes: b.notes || null,
+      currentCtc: b.currentCtc != null && b.currentCtc !== "" ? Number(b.currentCtc) : null,
+      expectedCtc: b.expectedCtc != null && b.expectedCtc !== "" ? Number(b.expectedCtc) : null,
+      noticePeriod: b.noticePeriod || null,
+      noticePeriodOther: b.noticePeriodOther || null,
+      lastWorkingDate: b.lastWorkingDate || null,
+      offerDoj: b.offerDoj || null,
+      offeredCtc: b.offeredCtc != null && b.offeredCtc !== "" ? Number(b.offeredCtc) : null,
+      confirmedDoj: b.confirmedDoj || null,
       createdAt: b.createdAt || todayStr(),
     },
     include: includeFiles,
@@ -79,9 +88,41 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
       aiScore: b.aiScore !== undefined ? (b.aiScore ? Number(b.aiScore) : null) : existing.aiScore,
       tags: b.tags ?? existing.tags,
       notes: b.notes ?? existing.notes,
+      currentCtc: b.currentCtc !== undefined ? (b.currentCtc === "" || b.currentCtc == null ? null : Number(b.currentCtc)) : existing.currentCtc,
+      expectedCtc: b.expectedCtc !== undefined ? (b.expectedCtc === "" || b.expectedCtc == null ? null : Number(b.expectedCtc)) : existing.expectedCtc,
+      noticePeriod: b.noticePeriod ?? existing.noticePeriod,
+      noticePeriodOther: b.noticePeriodOther ?? existing.noticePeriodOther,
+      lastWorkingDate: b.lastWorkingDate ?? existing.lastWorkingDate,
+      offerDoj: b.offerDoj ?? existing.offerDoj,
+      offeredCtc: b.offeredCtc !== undefined ? (b.offeredCtc === "" || b.offeredCtc == null ? null : Number(b.offeredCtc)) : existing.offeredCtc,
+      confirmedDoj: b.confirmedDoj ?? existing.confirmedDoj,
     },
     include: includeFiles,
   });
+  if (b.status === "Placed" && existing.status !== "Placed") {
+    const candidate = await prisma.candidate.findUnique({ where: { id: c.id } });
+    const clientId = candidate.clientId;
+    const jobId = candidate.jobId;
+    const ctc = Number(candidate.offeredCtc || candidate.expectedCtc || 0);
+    const doj = candidate.confirmedDoj || candidate.offerDoj;
+    if (!clientId || !jobId || !ctc || !doj) {
+      return res.status(400).json({ error: "To mark a candidate Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
+    }
+    const prior = await prisma.placement.findFirst({ where: { orgId: req.user.orgId, candidateId: c.id } });
+    if (!prior) {
+      const client = await prisma.client.findFirst({ where: { id: clientId, orgId: req.user.orgId } });
+      if (!client) return res.status(400).json({ error: "Candidate client was not found." });
+      const { fee, billingType, billingRate } = computeFee(client, ctc);
+      const billRaiseDate = client.invoiceTrigger === "DAYS_AFTER_JOINING"
+        ? addDays(doj, Math.max(0, Number(client.invoiceTriggerDays) || 0))
+        : doj;
+      await prisma.placement.create({ data: {
+        orgId: req.user.orgId, candidateId: c.id, jobId, clientId,
+        ctc, billingType, billingRate, fee, startDate: doj, billRaiseDate,
+        placedAt: todayStr(), feedback: null,
+      }});
+    }
+  }
   res.json(c);
 });
 
