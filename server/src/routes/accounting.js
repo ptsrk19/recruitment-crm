@@ -81,8 +81,17 @@ router.post("/banks/:id/transactions", async (req,res) => {
   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(b.txnDate||""))||!b.description||!Number.isFinite(amount)||amount===0) return res.status(400).json({error:"Date, description and non-zero amount are required. Use positive for receipt and negative for payment."});
   const bank=await prisma.bankAccount.findFirst({where:{id:req.params.id,orgId:org(req)}});
   if(!bank) return res.status(404).json({error:"Bank account not found"});
-  const t=await prisma.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:b.txnDate,description:b.description,reference:b.reference||null,amount,source:"MANUAL"}});
-  res.status(201).json(t);
+  const counter=await prisma.ledgerAccount.findFirst({where:{orgId:org(req),code:String(b.counterAccountCode||"")}});
+  if(!counter) return res.status(400).json({error:"Select a valid counter ledger account."});
+  try{
+    const result=await prisma.$transaction(async tx=>{
+      const bankCode=bank.ledgerAccountCode||"1010";
+      const lines=amount>0?[{code:bankCode,debit:Math.abs(amount)},{code:counter.code,credit:Math.abs(amount)}]:[{code:counter.code,debit:Math.abs(amount)},{code:bankCode,credit:Math.abs(amount)}];
+      const entry=await postJournal(tx,req,{date:b.txnDate,description:b.description,sourceType:"BANK_TRANSACTION",lines});
+      return tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:b.txnDate,description:b.description,reference:b.reference||null,amount,source:"MANUAL",journalEntryId:entry.id}});
+    });
+    res.status(201).json(result);
+  }catch(e){res.status(400).json({error:e.message||"Unable to post bank transaction"});}
 });
 router.post("/banks/:id/reconcile", async (req,res) => {
   const ids=Array.isArray(req.body?.transactionIds)?req.body.transactionIds:[];
