@@ -18,7 +18,13 @@ router.get("/", async (req, res) => {
     where.assignedRecruiters = { has: req.user.id };
   }
   const jobs = await prisma.job.findMany({ where, orderBy: { createdAt: "desc" } });
-  res.json(jobs);
+  const withAvailability = await Promise.all(jobs.map(async (job) => {
+    const placedCount = await prisma.candidate.count({ where: { orgId: req.user.orgId, jobId: job.id, status: "Placed" } });
+    const remaining = Math.max(0, Number(job.openPositions || 0) - Number(job.closedPositions || 0) - placedCount);
+    const status = remaining === 0 ? "Filled" : job.status === "Filled" ? "Open" : job.status;
+    return { ...job, placedPositions: placedCount, remainingPositions: remaining, status };
+  }));
+  res.json(withAvailability);
 });
 
 router.post("/", async (req, res) => {
@@ -36,7 +42,7 @@ router.post("/", async (req, res) => {
       orgId: req.user.orgId,
       clientId,
       title: b.title,
-      status: b.status || "Open",
+      status: (Number(b.openPositions) || 1) - (Number(b.closedPositions) || 0) <= 0 ? "Filled" : (b.status || "Open"),
       salaryMin: b.salaryMin ? Number(b.salaryMin) : null,
       salaryMax: b.salaryMax ? Number(b.salaryMax) : null,
       location: b.location || null,
@@ -89,6 +95,8 @@ router.put("/:id", async (req, res) => {
     if (b.clientId) data.clientId = b.clientId;
     if (b.assignedRecruiters) data.assignedRecruiters = b.assignedRecruiters;
   }
+  const remaining = Math.max(0, Number(data.openPositions ?? existing.openPositions) - Number(data.closedPositions ?? existing.closedPositions));
+  if (remaining === 0) data.status = "Filled";
   const job = await prisma.job.update({ where: { id: existing.id }, data });
   res.json(job);
 });
@@ -107,7 +115,7 @@ router.post("/:id/adjust-positions", async (req, res) => {
     const log = [...(existing.closureLog || []), { date: todayStr(), count: Math.abs(d), reason: reason || "Reduced", notes: notes || "" }];
     data = { closedPositions: newClosed, status: remaining === 0 ? "Filled" : existing.status, closureLog: log };
   } else if (d > 0) {
-    data = { openPositions: existing.openPositions + d };
+    data = { openPositions: existing.openPositions + d, status: "Open" };
   } else {
     return res.status(400).json({ error: "delta must be non-zero" });
   }
