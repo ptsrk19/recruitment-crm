@@ -59,6 +59,7 @@ router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
       tags: b.tags || [],
       notes: b.notes || null,
       currentCtc: b.currentCtc != null && b.currentCtc !== "" ? Number(b.currentCtc) : null,
+      yearsExperience: b.yearsExperience != null && b.yearsExperience !== "" ? Number(b.yearsExperience) : null,
       expectedCtc: b.expectedCtc != null && b.expectedCtc !== "" ? Number(b.expectedCtc) : null,
       noticePeriod: b.noticePeriod || null,
       noticePeriodOther: b.noticePeriodOther || null,
@@ -128,6 +129,7 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
       tags: b.tags ?? existing.tags,
       notes: b.notes ?? existing.notes,
       currentCtc: b.currentCtc !== undefined ? (b.currentCtc === "" || b.currentCtc == null ? null : Number(b.currentCtc)) : existing.currentCtc,
+      yearsExperience: b.yearsExperience !== undefined ? (b.yearsExperience === "" || b.yearsExperience == null ? null : Number(b.yearsExperience)) : existing.yearsExperience,
       expectedCtc: b.expectedCtc !== undefined ? (b.expectedCtc === "" || b.expectedCtc == null ? null : Number(b.expectedCtc)) : existing.expectedCtc,
       noticePeriod: b.noticePeriod ?? existing.noticePeriod,
       noticePeriodOther: b.noticePeriodOther ?? existing.noticePeriodOther,
@@ -185,6 +187,12 @@ async function handleUpload(req, res, field) {
   const existing = await loadScoped(req);
   if (!existing) return res.status(404).json({ error: "Candidate not found" });
   if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+  if (field === "cv") {
+    const ext = (req.file.originalname || "").toLowerCase().split(".").pop();
+    if (!["pdf", "doc", "docx"].includes(ext)) return res.status(400).json({ error: "CV must be a PDF or Word document (.pdf, .doc, .docx)." });
+    const mimeAllowed = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"];
+    if (!mimeAllowed.includes(req.file.mimetype)) return res.status(400).json({ error: "Unsupported CV file type." });
+  }
   const file = await prisma.fileAsset.create({
     data: { orgId: req.user.orgId, filename: req.file.originalname, mimeType: req.file.mimetype, size: req.file.size, data: req.file.buffer },
   });
