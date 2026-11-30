@@ -13,6 +13,7 @@ const NAV = [
   { to: "submissions", label: "My Submissions", icon: "candidates" },
   { to: "interviews", label: "Interviews", icon: "calendar" },
   { to: "reports", label: "Reports", icon: "download" },
+  { to: "payslips", label: "My Salary Slips", icon: "invoices" },
 ];
 
 export default function RecruiterPortal() {
@@ -65,6 +66,7 @@ export default function RecruiterPortal() {
           <Route path="submissions" element={<RecruiterSubmissions />} />
           <Route path="interviews" element={<RecruiterInterviews />} />
           <Route path="reports" element={<RecruiterReports />} />
+          <Route path="payslips" element={<RecruiterPayslips />} />
         </Routes>
       </main>
     </div>
@@ -300,4 +302,15 @@ function RecruiterReports() {
       </div>
     </div>
   );
+}
+
+function RecruiterPayslips(){
+  const [slips,setSlips]=useState([]);
+  const [selected,setSelected]=useState(null);
+  const [error,setError]=useState("");
+  useEffect(()=>{api.get("/accounting/my-payslips").then(r=>setSlips(r.data)).catch(e=>setError(e.message||"Unable to load salary slips"));},[]);
+  const print=()=>window.print();
+  return <div><h2 style={{fontSize:22,fontWeight:800,margin:"0 0 16px"}}>My Salary Slips</h2>{error&&<p style={{color:"#B42318"}}>{error}</p>}
+    {!selected?<div style={{display:"flex",flexDirection:"column",gap:8}}>{slips.map(s=><div key={s.id} style={{background:"#fff",border:"1px solid #E2E7ED",borderRadius:10,padding:16,display:"flex",justifyContent:"space-between",alignItems:"center"}}><div><strong>{s.month}</strong><p style={{margin:"4px 0 0",fontSize:12,color:"#687786"}}>Net pay: ₹{Number(s.netPay).toLocaleString("en-IN")} · Paid {s.paidDate||""}</p></div><Btn small onClick={()=>setSelected(s)}>View / Print</Btn></div>)}{!slips.length&&<p style={{color:"#687786"}}>No paid salary slips are available yet.</p>}</div>:<div id="salary-slip" style={{background:"#fff",border:"1px solid #D9E0E7",borderRadius:10,padding:24,maxWidth:680}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><h2>Salary Slip</h2><Btn small variant="secondary" onClick={()=>setSelected(null)}>Back</Btn></div><p>Salary month: <strong>{selected.month}</strong></p><hr/><p>Basic salary: ₹{Number(selected.basic).toLocaleString("en-IN")}</p><p>Allowances: ₹{Number(selected.allowances).toLocaleString("en-IN")}</p><p>Deductions: ₹{Number(selected.deductions).toLocaleString("en-IN")}</p><hr/><h3>Net pay: ₹{Number(selected.netPay).toLocaleString("en-IN")}</h3><p>Payment date: {selected.paidDate||"—"}</p><Btn onClick={print}>Print / Save as PDF</Btn><style>{'@media print { body * { visibility:hidden } #salary-slip, #salary-slip * { visibility:visible } #salary-slip { position:absolute;left:0;top:0;width:100%;border:0 } }'}</style></div>}
+  </div>;
 }
