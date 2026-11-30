@@ -200,6 +200,40 @@ router.get("/my-payslips", async (req,res) => {
   if(req.user.role!=="RECRUITER") return res.status(403).json({error:"Recruiter access only"});
   res.json(await prisma.salarySlip.findMany({where:{orgId:org(req),userId:req.user.id,status:"PAID"},orderBy:{month:"desc"}}));
 });
+router.post("/loans/repayment", async (req,res) => {
+  const b=req.body||{}, principal=money(b.principal), interest=money(b.interest), date=String(b.date||"");
+  const bank=await prisma.bankAccount.findFirst({where:{id:String(b.bankAccountId||""),orgId:org(req)}});
+  if(!bank||principal<=0||interest<0||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({error:"Select a bank, enter a valid date and positive principal; interest cannot be negative."});
+  try{
+    const result=await prisma.$transaction(async tx=>{
+      await ensureAccounts(tx,org(req));
+      const total=money(principal+interest);
+      const entry=await postJournal(tx,req,{date,description:b.description||"Loan repayment",sourceType:"LOAN_REPAYMENT",lines:[{code:"2200",debit:principal},{code:"5020",debit:interest},{code:bank.ledgerAccountCode||"1010",credit:total}]});
+      const txn=await tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:date,description:b.description||"Loan repayment",reference:b.reference||null,amount:-total,source:"MANUAL",journalEntryId:entry.id}});
+      return {entry,transaction:txn};
+    });
+    res.status(201).json(result);
+  }catch(e){res.status(400).json({error:e.message||"Could not record loan repayment"});}
+});
+router.post("/banks/:id/import-statement", async (req,res) => {
+  const bank=await prisma.bankAccount.findFirst({where:{id:req.params.id,orgId:org(req)});
+  if(!bank) return res.status(404).json({error:"Bank account not found"});
+  const rows=Array.isArray(req.body?.rows)?req.body.rows:[];
+  if(!rows.length||rows.length>5000) return res.status(400).json({error:"Upload a CSV statement with 1 to 5,000 rows."});
+  let imported=0,matched=0,skipped=0;
+  for(const row of rows){
+    const txnDate=String(row.date||row.txnDate||"").slice(0,10), description=String(row.description||row.narration||"").trim();
+    const amount=money(row.amount);
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(txnDate)||!description||!Number.isFinite(amount)||amount===0){skipped++;continue;}
+    const duplicate=await prisma.bankTransaction.findFirst({where:{orgId:org(req),bankAccountId:bank.id,txnDate,amount,reference:row.reference?String(row.reference):null,source:"STATEMENT"}});
+    if(duplicate){skipped++;continue;}
+    const counterpart=await prisma.bankTransaction.findFirst({where:{orgId:org(req),bankAccountId:bank.id,txnDate,amount,source:"MANUAL",reconciled:false}});
+    await prisma.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate,description,reference:row.reference?String(row.reference):null,amount,source:"STATEMENT",reconciled:!!counterpart,journalEntryId:null}});
+    if(counterpart){await prisma.bankTransaction.update({where:{id:counterpart.id},data:{reconciled:true}});matched++;}
+    imported++;
+  }
+  res.json({imported,matched,unmatched:imported-matched,skipped,note:"Statement rows are reconciliation evidence only; unmatched rows are not posted to the ledger automatically."});
+});
 router.get("/reports/trial-balance", async (req,res) => {
   const entries=await prisma.journalEntry.findMany({where:{orgId:org(req),status:"POSTED",...(req.query.to?{entryDate:{lte:String(req.query.to)}}:{})},include:{lines:{include:{account:true}}}});
   const totals={};
@@ -208,9 +242,12 @@ router.get("/reports/trial-balance", async (req,res) => {
 });
 router.get("/reports/balance-sheet", async (req,res) => {
   const rows=await prisma.journalLine.findMany({where:{entry:{orgId:org(req),status:"POSTED",...(req.query.to?{entryDate:{lte:String(req.query.to)}}:{})}},include:{account:true}});
-  const totals={ASSET:0,LIABILITY:0,EQUITY:0};
+  const totals={ASSET:0,LIABILITY:0,EQUITY:0,INCOME:0,EXPENSE:0};
   for(const l of rows){const t=l.account.type;if(totals[t]!==undefined) totals[t]+=n(l.debit)-n(l.credit);}
-  res.json({asOf:req.query.to||null,assets:money(totals.ASSET),liabilities:money(-totals.LIABILITY),equity:money(-totals.EQUITY),balancingDifference:money(totals.ASSET+totals.LIABILITY+totals.EQUITY),note:"Preliminary ledger balance sheet. Retained earnings and opening balances must be entered before statutory reliance."});
+  const assets=money(totals.ASSET), liabilities=money(-totals.LIABILITY);
+  const retainedEarnings=money(-totals.INCOME-totals.EXPENSE);
+  const equity=money(-totals.EQUITY+retainedEarnings);
+  res.json({asOf:req.query.to||null,assets,liabilities,equity,retainedEarnings,balancingDifference:money(assets-liabilities-equity),note:"Preliminary balance sheet from posted journals. Opening balances, depreciation, provisions and statutory adjustments must be entered/reviewed before reliance."});
 });
 router.get("/reports/gstr1", async (req,res) => {
   const from=String(req.query.from||"2000-01-01"),to=String(req.query.to||"2999-12-31");
