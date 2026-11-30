@@ -65,7 +65,7 @@ export default function AdminInterviews() {
                   </p>
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
-                  <button onClick={() => { setForm({ ...iv, scheduledAt: iv.scheduledAt?.slice(0, 16) }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366F1", padding: 4 }}><Icon name="edit" size={15} /></button>
+                  <button onClick={() => { setForm({ ...iv, scheduledAt: iv.scheduledAt?.slice(0, 16) }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#356A8A", padding: 4 }}><Icon name="edit" size={15} /></button>
                   <button onClick={() => del(iv.id)} style={{ border: "none", background: "none", cursor: "pointer", color: "#EF4444", padding: 4 }}><Icon name="trash" size={15} /></button>
                 </div>
               </div>
