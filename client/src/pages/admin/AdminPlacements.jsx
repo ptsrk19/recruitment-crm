@@ -98,7 +98,7 @@ export default function AdminPlacements() {
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
         <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Placements</h3>
-        <Btn small onClick={() => { setForm(defaults); setModal("add"); }}><Icon name="plus" size={13} />Record Placement</Btn>
+        <span style={{ fontSize: 11, color: "#888" }}>Placements are created automatically when a candidate is marked Placed</span>
       </div>
 
       {placements.length === 0 ? (
@@ -121,11 +121,11 @@ export default function AdminPlacements() {
                       <Badge text={p.invoiceStatus} />
                     </div>
                     <p style={{ margin: 0, fontSize: 13, color: "#666" }}>
-                      {cl?.name} · Start: {fmtDate(p.startDate)} · CTC: {fmtL(p.ctc || 0)} · Fee: {fmtL(p.fee || 0)}
+                      {cl?.name} · DOJ: {fmtDate(p.startDate)} · Bill raise: {fmtDate(p.billRaiseDate || p.startDate)} · CTC: {fmtL(p.ctc || 0)} · Fee: {fmtL(p.fee || 0)}
                     </p>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                    {!p.invoice && (
+                    {!p.invoice && (!p.billRaiseDate || p.billRaiseDate <= today) && (
                       <Btn small variant="secondary" onClick={() => genInvoice(p)}>
                         <Icon name="invoices" size={13} />Generate Invoice
                       </Btn>
