@@ -36,6 +36,10 @@ router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   if (b.status === "Placed" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc) > 0) || !b.confirmedDoj)) {
     return res.status(400).json({ error: "To add a candidate as Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
   }
+  if (b.clientId && b.jobId) {
+    const job = await prisma.job.findFirst({ where: { id: b.jobId, orgId: req.user.orgId, clientId: b.clientId } });
+    if (!job) return res.status(400).json({ error: "The selected job does not belong to the selected client." });
+  }
   const recruiterId = req.user.role === "RECRUITER" ? req.user.id : b.recruiterId || null;
   const c = await prisma.candidate.create({
     data: {
@@ -92,6 +96,12 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
     const ctc = Number(b.offeredCtc ?? existing.offeredCtc ?? 0);
     const doj = b.confirmedDoj ?? existing.confirmedDoj;
     if (!clientId || !jobId || !ctc || !doj) return res.status(400).json({ error: "To mark a candidate Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
+  }
+  const nextClientId = b.clientId !== undefined ? b.clientId : existing.clientId;
+  const nextJobId = b.jobId !== undefined ? b.jobId : existing.jobId;
+  if (nextClientId && nextJobId) {
+    const job = await prisma.job.findFirst({ where: { id: nextJobId, orgId: req.user.orgId, clientId: nextClientId } });
+    if (!job) return res.status(400).json({ error: "The selected job does not belong to the selected client." });
   }
   const c = await prisma.candidate.update({
     where: { id: existing.id },
