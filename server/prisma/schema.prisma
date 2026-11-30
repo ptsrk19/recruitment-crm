@@ -173,6 +173,7 @@ model Candidate {
   tags        String[] @default([])
   notes       String?  @db.Text
   currentCtc  Float?
+  yearsExperience Float?
   expectedCtc Float?
   noticePeriod String?
   noticePeriodOther String?
