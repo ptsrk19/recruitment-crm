@@ -477,6 +477,7 @@ model AccountingDocument {
   igst Decimal @default(0) @db.Decimal(14,2)
   totalAmount Decimal @db.Decimal(14,2)
   paidAmount Decimal @default(0) @db.Decimal(14,2)
+  itcEligible Boolean @default(true)
   paymentMode String? // BANK, CASH, CREDIT
   bankAccountId String?
   expenseAccountId String?
