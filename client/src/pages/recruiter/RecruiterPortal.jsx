@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
-import api from "../../api/client";
+import api, { fileUrl } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { todayStr, fmtDate, exportToCSV } from "../../utils/format";
@@ -155,6 +155,7 @@ function RecruiterOpenings() {
           <Field label="Full Name"><Input value={form.name || ""} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="Email"><Input value={form.email || ""} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
           <Field label="Phone"><Input value={form.phone || ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+          <Field label="Years of Experience (e.g. 5.6)"><Input type="number" min="0" step="0.1" value={form.yearsExperience || ""} onChange={(e) => setForm({ ...form, yearsExperience: e.target.value })} /></Field>
           <Field label="Skills (comma separated)"><Input value={form.tags || ""} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
             <Btn variant="secondary" onClick={() => setSubmitModal(null)}>Cancel</Btn>
@@ -200,10 +201,11 @@ function RecruiterSubmissions() {
                   <Badge text={c.status} />
                 </div>
                 <p style={{ margin: 0, fontSize: 13, color: "#666" }}>{c.role}</p>
+                {c.cvFile && <div style={{ display: "flex", gap: 10, marginTop: 5 }}><a href={fileUrl(c.cvFile.id)} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: "#3B82F6" }}>Preview CV</a><a href={fileUrl(c.cvFile.id)} download={c.cvFile.filename} style={{ fontSize: 11, color: "#3B82F6" }}>Download CV</a></div>}
                 {!c.cvFile && (
                   <label style={{ fontSize: 11, color: "#6366F1", cursor: "pointer" }}>
                     + Upload CV
-                    <input type="file" style={{ display: "none" }} onChange={(e) => e.target.files[0] && uploadCv(c.id, e.target.files[0])} />
+                    <input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style={{ display: "none" }} onChange={(e) => e.target.files[0] && uploadCv(c.id, e.target.files[0])} />
                   </label>
                 )}
               </div>
