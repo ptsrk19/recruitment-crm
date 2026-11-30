@@ -142,6 +142,7 @@ function RecruiterOpenings() {
                 <div>
                   <p style={{ margin: "0 0 4px", fontWeight: 700 }}>{j.title}</p>
                   <p style={{ margin: 0, fontSize: 13, color: "#666" }}>{cl?.name} · {j.location} · {j.skills}</p>
+                  {j.jdFile && <a href={fileUrl(j.jdFile.id)} target="_blank" rel="noreferrer" style={{fontSize:12,color:"#356A8A",display:"inline-block",marginTop:6}}>View / Download JD: {j.jdFile.filename}</a>}
                 </div>
                 <Btn small onClick={() => { setForm({ name: "", email: "", phone: "", role: j.title, tags: "" }); setSubmitModal(j); }}>Submit Candidate</Btn>
               </div>
