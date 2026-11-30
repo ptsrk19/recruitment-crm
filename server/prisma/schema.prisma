@@ -65,6 +65,7 @@ model User {
   createdAt    DateTime     @default(now())
 
   candidatesHandled Candidate[] @relation("RecruiterCandidates")
+  reportTemplates   ReportTemplate[]
 
   @@index([orgId])
   @@index([clientId])
@@ -312,4 +313,19 @@ model Activity {
   createdAt   DateTime @default(now())
 
   @@index([orgId])
+}
+
+
+model ReportTemplate {
+  id        String   @id @default(cuid())
+  orgId     String
+  userId    String
+  name      String
+  kind      String
+  fields    Json
+  filters   Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orgId, userId])
 }
