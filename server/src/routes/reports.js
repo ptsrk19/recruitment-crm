@@ -11,6 +11,65 @@ const STAGES = ["CV Submitted", "Screening", "Interview", "Offer", "Placed", "Re
 // should not be able to pull other clients' billing/invoice data.
 const ADMIN_ONLY_REPORTS = new Set(["placements", "invoices", "ageing", "clients", "recruiterPerformance"]);
 
+const REPORT_FIELDS = {
+  ADMIN: {
+    candidates: ["name","email","phone","role","status","client","job","recruiter","aiScore","createdAt","tags","notes","currentCtc","expectedCtc","yearsExperience","noticePeriod","offerDoj","offeredCtc","confirmedDoj"],
+    invoices: ["invoiceNo","client","candidate","issuedAt","dueDate","totalAmount","status","paidAmount","outstandingAmount"],
+    jobs: ["title","client","status","openPositions","closedPositions","location","workMode","experienceMin","experienceMax","createdAt"],
+  },
+  RECRUITER: {
+    candidates: ["name","email","phone","role","status","job","aiScore","createdAt","tags","yearsExperience"],
+    jobs: ["title","status","openPositions","location","workMode","experienceMin","experienceMax","createdAt"],
+  },
+};
+
+router.get("/fields", (req, res) => {
+  if (req.user.role === "CLIENT") return res.status(403).json({ error: "Custom reports aren't available in the client portal." });
+  res.json(REPORT_FIELDS[req.user.role] || {});
+});
+
+router.post("/custom", async (req, res) => {
+  if (req.user.role === "CLIENT") return res.status(403).json({ error: "Custom reports aren't available in the client portal." });
+  const kind = req.body?.kind;
+  const allowed = REPORT_FIELDS[req.user.role]?.[kind];
+  if (!allowed) return res.status(400).json({ error: "Report type isn't available for your role." });
+  const fields = Array.isArray(req.body.fields) ? req.body.fields.filter(f => allowed.includes(f)) : [];
+  if (!fields.length) return res.status(400).json({ error: "Select at least one report field." });
+  const orgId = req.user.orgId;
+  const filters = req.body.filters || {};
+  const map = {
+    name: c => c.name, email: c => c.email, phone: c => c.phone || "", role: c => c.role || "",
+    status: c => c.status, client: c => c.client?.name || "", job: c => c.job?.title || "",
+    recruiter: c => c.recruiter?.name || "", aiScore: c => c.aiScore ?? "", createdAt: c => c.createdAt,
+    tags: c => (c.tags || []).join("; "), notes: c => c.notes || "", currentCtc: c => c.currentCtc ?? "",
+    expectedCtc: c => c.expectedCtc ?? "", yearsExperience: c => c.yearsExperience ?? "",
+    noticePeriod: c => c.noticePeriod || "", offerDoj: c => c.offerDoj || "", offeredCtc: c => c.offeredCtc ?? "",
+    confirmedDoj: c => c.confirmedDoj || "", title: c => c.title, openPositions: c => c.openPositions,
+    closedPositions: c => c.closedPositions, location: c => c.location || "", workMode: c => c.workMode || "",
+    experienceMin: c => c.experienceMin, experienceMax: c => c.experienceMax, createdAt: c => c.createdAt,
+    invoiceNo: i => i.invoiceNo, candidate: i => i.candidate?.name || "", issuedAt: i => i.issuedAt,
+    dueDate: i => i.dueDate, totalAmount: i => i.totalAmount, paidAmount: i => i.payments.reduce((a,p)=>a+p.amount,0),
+    outstandingAmount: i => Math.max(0,i.totalAmount-i.payments.reduce((a,p)=>a+p.amount,0)),
+  };
+  let rows = [];
+  if (kind === "candidates") {
+    const where = { orgId };
+    if (req.user.role === "RECRUITER") where.recruiterId = req.user.id;
+    if (filters.status) where.status = String(filters.status);
+    const data = await prisma.candidate.findMany({ where, include: { client: true, job: true, recruiter: true } });
+    rows = data.map(c => fields.map(f => f === "client" && req.user.role === "RECRUITER" ? "" : map[f](c)));
+  } else if (kind === "jobs") {
+    const where = { orgId };
+    if (req.user.role === "RECRUITER") where.assignedRecruiters = { has: req.user.id };
+    const data = await prisma.job.findMany({ where });
+    rows = data.map(c => fields.map(f => f === "client" && req.user.role === "RECRUITER" ? "" : f === "client" ? c.clientId : map[f](c)));
+  } else if (kind === "invoices" && req.user.role === "ADMIN") {
+    const data = await prisma.invoice.findMany({ where: { orgId }, include: { candidate: true, payments: true } });
+    rows = data.map(i => fields.map(f => map[f](i)));
+  }
+  res.json([fields, ...rows]);
+});
+
 router.get("/:type", async (req, res) => {
   const { type } = req.params;
   if (req.user.role === "RECRUITER" && ADMIN_ONLY_REPORTS.has(type)) {
