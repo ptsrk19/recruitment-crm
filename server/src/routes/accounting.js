@@ -189,7 +189,33 @@ router.post("/documents", async (req,res) => {
 router.get("/documents", async (req,res) => {
   const where={orgId:org(req)};
   if(req.query.type) where.docType=String(req.query.type).toUpperCase();
-  res.json(await prisma.accountingDocument.findMany({where,orderBy:{docDate:"desc"}}));
+  res.json(await prisma.accountingDocument.findMany({where,include:{payments:{orderBy:{paymentDate:"asc"}}},orderBy:{docDate:"desc"}}));
+});
+router.post("/documents/:id/payments", async (req,res)=>{
+  const b=req.body||{}, amount=money(b.amount), date=String(b.paymentDate||"");
+  const doc=await prisma.accountingDocument.findFirst({where:{id:req.params.id,orgId:org(req)}});
+  if(!doc) return res.status(404).json({error:"Accounting document not found."});
+  if(doc.paymentMode!=="CREDIT") return res.status(409).json({error:"Only credit documents can receive separate payments."});
+  const remaining=money(n(doc.totalAmount)-n(doc.paidAmount));
+  if(amount<=0||amount>remaining+0.01||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({error:"Enter a valid payment date and amount not exceeding the outstanding balance."});
+  const bank=await prisma.bankAccount.findFirst({where:{id:String(b.bankAccountId||""),orgId:org(req)}});
+  if(!bank) return res.status(400).json({error:"Select the bank account used for this payment."});
+  const supplier=doc.supplierId?await prisma.accountingSupplier.findFirst({where:{id:doc.supplierId,orgId:org(req)}}):null;
+  try{
+    const result=await prisma.$transaction(async tx=>{
+      await ensureAccounts(tx,org(req));
+      const entry=await postJournal(tx,req,{date,description:"Payment against "+doc.docNo,sourceType:"ACCOUNTING_PAYMENT",lines:[
+        {code:supplier?.accountCode||"2000",debit:amount,partyName:doc.partyName},
+        {code:bank.ledgerAccountCode||"1010",credit:amount,partyName:doc.partyName}
+      ]});
+      const payment=await tx.accountingPayment.create({data:{orgId:org(req),documentId:doc.id,amount,paymentDate:date,reference:b.reference||null,bankAccountId:bank.id,journalEntryId:entry.id}});
+      const paid=money(n(doc.paidAmount)+amount);
+      const updated=await tx.accountingDocument.update({where:{id:doc.id},data:{paidAmount:paid,status:paid>=n(doc.totalAmount)-0.01?"PAID":"PARTIALLY_PAID"}});
+      await tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:date,description:"Payment against "+doc.docNo,reference:b.reference||null,amount:-amount,source:"MANUAL",journalEntryId:entry.id}});
+      return {payment,document:updated,outstanding:money(n(doc.totalAmount)-paid)};
+    });
+    res.status(201).json(result);
+  }catch(e){res.status(400).json({error:e.message||"Unable to record payment"});}
 });
 router.post("/payroll", async (req,res) => {
   const b=req.body||{}, month=String(b.month||""), userId=String(b.userId||"");
