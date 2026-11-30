@@ -6,6 +6,25 @@ const { todayStr } = require("../lib/dates");
 const { buildInvoiceHTML } = require("../lib/invoiceHtml");
 
 router.use(auth);
+const ACCOUNT_SEEDS = [
+  ["1010","Bank","ASSET"],["1000","Cash","ASSET"],["1100","Trade receivables","ASSET"],
+  ["2100","Output CGST","LIABILITY"],["2110","Output SGST","LIABILITY"],["2120","Output IGST","LIABILITY"],
+  ["4000","Recruitment service income","INCOME"]
+];
+async function ensureAccountingAccounts(tx,orgId){
+  for(const [code,name,type] of ACCOUNT_SEEDS) await tx.ledgerAccount.upsert({where:{orgId_code:{orgId,code}},create:{orgId,code,name,type,isSystem:true},update:{}});
+}
+async function postInvoiceJournal(tx,{orgId,userId,date,description,sourceType,sourceId,lines}){
+  const debit=Number(lines.reduce((a,l)=>a+Number(l.debit||0),0).toFixed(2));
+  const credit=Number(lines.reduce((a,l)=>a+Number(l.credit||0),0).toFixed(2));
+  if(Math.abs(debit-credit)>0.01||debit<=0) throw new Error("Accounting journal is not balanced.");
+  const existing=await tx.journalEntry.findFirst({where:{orgId,sourceType,sourceId,status:"POSTED"}});
+  if(existing) return existing;
+  const count=await tx.journalEntry.count({where:{orgId}});
+  return tx.journalEntry.create({data:{orgId,createdById:userId,entryNo:"JV-"+String(count+1).padStart(6,"0"),entryDate:date,description,sourceType,sourceId,
+    lines:{create:await Promise.all(lines.map(async l=>{const a=await tx.ledgerAccount.findUnique({where:{orgId_code:{orgId,code:l.code}}});if(!a)throw new Error("Missing ledger account "+l.code);return {accountId:a.id,debit:Number(l.debit||0),credit:Number(l.credit||0),partyName:l.partyName||null};}))}}});
+}
+
 
 router.get("/", async (req, res) => {
   const where = { orgId: req.user.orgId };
@@ -87,12 +106,20 @@ router.post("/:id/payments", requireRole("ADMIN"), async (req, res) => {
   const alreadyPaid = payments.reduce((sum, p) => sum + p.amount, 0);
   const remaining = Math.max(0, invoice.totalAmount - alreadyPaid);
   if (amount > remaining + 0.01) return res.status(400).json({ error: "Payment exceeds the outstanding invoice balance." });
-  const payment = await prisma.invoicePayment.create({ data: { orgId: req.user.orgId, invoiceId: invoice.id, amount, paymentDate, referenceNo, notes: b.notes || null, createdById: req.user.id } });
+  const bank=b.bankAccountId?await prisma.bankAccount.findFirst({where:{id:String(b.bankAccountId),orgId:req.user.orgId}}):null;
+  if(b.bankAccountId&&!bank) return res.status(400).json({error:"Selected bank account is not valid for this organisation."});
   const newPaid = alreadyPaid + amount;
   const status = newPaid >= invoice.totalAmount - 0.01 ? "Paid" : "Unpaid";
-  await prisma.invoice.update({ where: { id: invoice.id }, data: { status } });
+  const result=await prisma.$transaction(async tx=>{
+    await ensureAccountingAccounts(tx,req.user.orgId);
+    const payment=await tx.invoicePayment.create({data:{orgId:req.user.orgId,invoiceId:invoice.id,amount,paymentDate,referenceNo,bankAccountId:bank?.id||null,notes:b.notes||null,createdById:req.user.id}});
+    const receiptEntry=await postInvoiceJournal(tx,{orgId:req.user.orgId,userId:req.user.id,date:paymentDate,description:"Receipt against invoice "+invoice.invoiceNo,sourceType:"INVOICE_RECEIPT",sourceId:payment.id,lines:[{code:bank?"1010":"1000",debit:amount,partyName:invoice.invoiceNo},{code:"1100",credit:amount,partyName:invoice.invoiceNo}]});
+    if(bank) await tx.bankTransaction.create({data:{orgId:req.user.orgId,bankAccountId:bank.id,txnDate:paymentDate,description:"Invoice receipt "+invoice.invoiceNo,reference:referenceNo,amount,source:"MANUAL",journalEntryId:receiptEntry.id}});
+    await tx.invoice.update({where:{id:invoice.id},data:{status}});
+    return payment;
+  });
   await prisma.placement.update({ where: { id: invoice.placementId }, data: { invoiceStatus: status } }).catch(() => {});
-  res.status(201).json({ payment, paidAmount: newPaid, outstandingAmount: Math.max(0, invoice.totalAmount - newPaid), status });
+  res.status(201).json({ payment:result, paidAmount:newPaid, outstandingAmount:Math.max(0,invoice.totalAmount-newPaid), status });
 });
 
 router.post("/:id/publish", requireRole("ADMIN"), async (req, res) => {
@@ -100,6 +127,14 @@ router.post("/:id/publish", requireRole("ADMIN"), async (req, res) => {
   if (!existing) return res.status(404).json({ error: "Invoice not found" });
   if (existing.published) return res.status(409).json({ error: "This invoice is already published" });
   const invoice = await prisma.invoice.update({ where: { id: existing.id }, data: { published: true, status: "Unpaid" } });
+  await prisma.$transaction(async tx=>{
+    await ensureAccountingAccounts(tx,req.user.orgId);
+    await postInvoiceJournal(tx,{orgId:req.user.orgId,userId:req.user.id,date:invoice.issuedAt,description:"Sales invoice "+invoice.invoiceNo,sourceType:"SALES_INVOICE",sourceId:invoice.id,lines:[
+      {code:"1100",debit:invoice.totalAmount,partyName:invoice.invoiceNo},
+      {code:"4000",credit:invoice.feeAmount,partyName:invoice.invoiceNo},
+      {code:"2100",credit:invoice.cgst},{code:"2110",credit:invoice.sgst},{code:"2120",credit:invoice.igst}
+    ].filter(x=>Number(x.debit||0)!==0||Number(x.credit||0)!==0)});
+  });
   await prisma.placement.update({ where: { id: invoice.placementId }, data: { invoiceStatus: "Published" } });
   res.json(invoice);
 });
