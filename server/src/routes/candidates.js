@@ -33,7 +33,7 @@ router.get("/", async (req, res) => {
 router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   const b = req.body || {};
   if (!b.name || !b.email) return res.status(400).json({ error: "Candidate name and email are required" });
-  if (b.status === "Placed" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc || b.expectedCtc) > 0) || !(b.confirmedDoj || b.offerDoj))) {
+  if (b.status === "Placed" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc) > 0) || !b.confirmedDoj)) {
     return res.status(400).json({ error: "To add a candidate as Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
   }
   const recruiterId = req.user.role === "RECRUITER" ? req.user.id : b.recruiterId || null;
@@ -89,8 +89,8 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   if (b.status === "Placed" && existing.status !== "Placed") {
     const clientId = b.clientId !== undefined ? b.clientId : existing.clientId;
     const jobId = b.jobId !== undefined ? b.jobId : existing.jobId;
-    const ctc = Number(b.offeredCtc ?? existing.offeredCtc ?? b.expectedCtc ?? existing.expectedCtc ?? 0);
-    const doj = b.confirmedDoj ?? existing.confirmedDoj ?? b.offerDoj ?? existing.offerDoj;
+    const ctc = Number(b.offeredCtc ?? existing.offeredCtc ?? 0);
+    const doj = b.confirmedDoj ?? existing.confirmedDoj;
     if (!clientId || !jobId || !ctc || !doj) return res.status(400).json({ error: "To mark a candidate Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
   }
   const c = await prisma.candidate.update({
@@ -122,8 +122,8 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
     const candidate = await prisma.candidate.findUnique({ where: { id: c.id } });
     const clientId = candidate.clientId;
     const jobId = candidate.jobId;
-    const ctc = Number(candidate.offeredCtc || candidate.expectedCtc || 0);
-    const doj = candidate.confirmedDoj || candidate.offerDoj;
+    const ctc = Number(candidate.offeredCtc || 0);
+    const doj = candidate.confirmedDoj;
     const prior = await prisma.placement.findFirst({ where: { orgId: req.user.orgId, candidateId: c.id } });
     if (!prior) {
       const client = await prisma.client.findFirst({ where: { id: clientId, orgId: req.user.orgId } });
