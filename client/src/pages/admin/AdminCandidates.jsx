@@ -5,7 +5,7 @@ import { todayStr, fmtDate } from "../../utils/format";
 import { Btn, Field, Input, Sel, Textarea, Modal, Avatar, Badge, ScorePill, Tag, Empty, STAGES } from "../../components/ui";
 import Icon from "../../components/Icon";
 
-const defaults = { name: "", email: "", phone: "", role: "", status: "CV Submitted", tags: "", notes: "", jobId: "", clientId: "", recruiterId: "", createdAt: todayStr(), aiScore: "", currentCtc: "", expectedCtc: "", noticePeriod: "", noticePeriodOther: "", lastWorkingDate: "", offerDoj: "", offeredCtc: "", confirmedDoj: "" };
+const defaults = { name: "", email: "", phone: "", role: "", status: "CV Submitted", tags: "", notes: "", jobId: "", clientId: "", recruiterId: "", createdAt: todayStr(), aiScore: "", currentCtc: "", expectedCtc: "", yearsExperience: "", noticePeriod: "", noticePeriodOther: "", lastWorkingDate: "", offerDoj: "", offeredCtc: "", confirmedDoj: "" };
 
 export default function AdminCandidates() {
   const toast = useToast();
@@ -115,13 +115,12 @@ export default function AdminCandidates() {
                   </p>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     {c.cvFile ? (
-                      <a href={fileUrl(c.cvFile.id)} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: "#3B82F6", background: "#EFF6FF", padding: "2px 8px", borderRadius: 4 }}>
-                        <Icon name="pdf" size={11} /> CV
-                      </a>
+                      <a href={fileUrl(c.cvFile.id)} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: "#3B82F6", background: "#EFF6FF", padding: "2px 8px", borderRadius: 4 }}>Preview CV</a>
+                      <a href={fileUrl(c.cvFile.id)} download={c.cvFile.filename} style={{ fontSize: 11, color: "#3B82F6", background: "#EFF6FF", padding: "2px 8px", borderRadius: 4 }}>Download CV</a>
                     ) : (
                       <label style={{ fontSize: 11, color: "#888", cursor: "pointer" }}>
                         + Upload CV
-                        <input type="file" style={{ display: "none" }} onChange={(e) => e.target.files[0] && uploadFile(c.id, "cv", e.target.files[0])} />
+                        <input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style={{ display: "none" }} onChange={(e) => e.target.files[0] && uploadFile(c.id, "cv", e.target.files[0])} />
                       </label>
                     )}
                     {(c.tags || []).map((t) => <Tag key={t} label={t} />)}
@@ -155,17 +154,13 @@ export default function AdminCandidates() {
                 {STAGES.map((s) => <option key={s}>{s}</option>)}
               </Sel>
             </Field>
-            <Field label="Client">
-              <Sel value={form.clientId || ""} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
-                <option value="">—</option>
-                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </Sel>
+            <Field label="Search Client">
+              <Input list="candidate-client-options" value={form.clientSearch ?? (clients.find((c) => c.id === form.clientId)?.name || "")} placeholder="Type client name…" onChange={(e) => { const match = clients.find((c) => c.name.toLowerCase() === e.target.value.toLowerCase()); setForm({ ...form, clientSearch: e.target.value, clientId: match?.id || "", jobId: "" }); }} />
+              <datalist id="candidate-client-options">{clients.map((c) => <option key={c.id} value={c.name} />)}</datalist>
             </Field>
-            <Field label="Job">
-              <Sel value={form.jobId || ""} onChange={(e) => setForm({ ...form, jobId: e.target.value })}>
-                <option value="">—</option>
-                {jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
-              </Sel>
+            <Field label="Search Job">
+              <Input list="candidate-job-options" value={form.jobSearch ?? (jobs.find((j) => j.id === form.jobId)?.title || "")} placeholder={form.clientId ? "Type job title…" : "Select a client first"} disabled={!form.clientId} onChange={(e) => { const match = jobs.find((j) => j.clientId === form.clientId && j.title.toLowerCase() === e.target.value.toLowerCase()); setForm({ ...form, jobSearch: e.target.value, jobId: match?.id || "" }); }} />
+              <datalist id="candidate-job-options">{jobs.filter((j) => j.clientId === form.clientId).map((j) => <option key={j.id} value={j.title} />)}</datalist>
             </Field>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
@@ -183,6 +178,7 @@ export default function AdminCandidates() {
           <div style={{ borderTop: "1px solid #eee", marginTop: 14, paddingTop: 14 }}>
             <strong style={{ fontSize: 13 }}>Compensation & Notice Period</strong>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 10 }}>
+              <Field label="Years of Experience (e.g. 5.6)"><Input type="number" min="0" step="0.1" value={form.yearsExperience ?? ""} onChange={(e) => setForm({ ...form, yearsExperience: e.target.value })} /></Field>
               <Field label="Current CTC (₹)"><Input type="number" value={form.currentCtc ?? ""} onChange={(e) => setForm({ ...form, currentCtc: e.target.value })} /></Field>
               <Field label="Expected CTC (₹)"><Input type="number" value={form.expectedCtc ?? ""} onChange={(e) => setForm({ ...form, expectedCtc: e.target.value })} /></Field>
               <Field label="Notice Period">
