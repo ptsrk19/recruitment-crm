@@ -252,6 +252,12 @@ function RecruiterInterviews() {
 
 function RecruiterReports() {
   const toast = useToast();
+  const [catalog, setCatalog] = useState({});
+  const [kind, setKind] = useState("candidates");
+  const [fields, setFields] = useState([]);
+  const [status, setStatus] = useState("");
+  useEffect(() => { api.get("/reports/fields").then(r => setCatalog(r.data)).catch(e => toast(e.message, "error")); }, []);
+  const runCustom = async () => { if (!fields.length) return toast("Select at least one field", "error"); try { const r = await api.post("/reports/custom", { kind, fields, filters: { status } }); exportToCSV(r.data, "custom_" + kind + "_" + todayStr()); } catch(e) { toast(e.message, "error"); } };
   const download = async (id) => {
     try {
       const res = await api.get(`/reports/${id}`);
@@ -273,6 +279,14 @@ function RecruiterReports() {
             <Btn small variant="secondary" onClick={() => download(r.id)}><Icon name="download" size={13} />Download CSV</Btn>
           </div>
         ))}
+      </div>
+      <div style={{background:"#fff",border:"1px solid #FDE68A",borderRadius:12,padding:16,marginTop:18}}>
+        <h3 style={{fontSize:15,margin:"0 0 10px"}}>Custom Candidate Report</h3>
+        <p style={{fontSize:12,color:"#777"}}>Only your own candidate records and recruiter-approved fields are available. Billing data is not accessible.</p>
+        <label style={{fontSize:12}}>Candidate status </label>
+        <select value={status} onChange={e=>setStatus(e.target.value)} style={{padding:8,marginLeft:8}}><option value="">All statuses</option>{["CV Submitted","Screening","Interview","Offer","Placed","Rejected","Withdrawn"].map(x=><option key={x}>{x}</option>)}</select>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:8,margin:"12px 0"}}>{(catalog.candidates||[]).map(f=><label key={f} style={{fontSize:12}}><input type="checkbox" checked={fields.includes(f)} onChange={()=>setFields(old=>old.includes(f)?old.filter(x=>x!==f):[...old,f])}/> {f}</label>)}</div>
+        <Btn small onClick={runCustom}>Generate & Download CSV</Btn>
       </div>
     </div>
   );
