@@ -83,7 +83,7 @@ export default function AdminClients() {
                     <div style={{ display: "flex", gap: 14, fontSize: 12, color: "#888", flexWrap: "wrap" }}>
                       {c.useBins && c.ctcBins?.length > 0 ? (
                         <span>
-                          Billing: <strong style={{ color: "#6366F1" }}>CTC Slab ({c.ctcBins.length} tiers)</strong>
+                          Billing: <strong style={{ color: "#356A8A" }}>CTC Slab ({c.ctcBins.length} tiers)</strong>
                         </span>
                       ) : (
                         <span>
@@ -100,7 +100,7 @@ export default function AdminClients() {
                     {c.useBins && c.ctcBins?.length > 0 && (
                       <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
                         {[...c.ctcBins].sort((a, b) => Number(a.ctcMin) - Number(b.ctcMin)).map((bin, i) => (
-                          <span key={i} style={{ fontSize: 11, background: "#EEF2FF", color: "#4338CA", padding: "2px 8px", borderRadius: 99, fontWeight: 600 }}>
+                          <span key={i} style={{ fontSize: 11, background: "#EAF1F6", color: "#294F6B", padding: "2px 8px", borderRadius: 99, fontWeight: 600 }}>
                             {bin.ctcMax ? `${fmtL(bin.ctcMin)}–${fmtL(bin.ctcMax)}` : `${fmtL(bin.ctcMin)}+`} → {bin.type === "FLAT" ? INR(bin.value) : `${bin.value}%`}
                           </span>
                         ))}
@@ -108,7 +108,7 @@ export default function AdminClients() {
                     )}
                   </div>
                   <div style={{ display: "flex", gap: 4 }}>
-                    <button onClick={() => { setForm({ ...c }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366F1", padding: 4 }}>
+                    <button onClick={() => { setForm({ ...c }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#356A8A", padding: 4 }}>
                       <Icon name="edit" size={15} />
                     </button>
                     <button onClick={() => del(c.id)} style={{ border: "none", background: "none", cursor: "pointer", color: "#EF4444", padding: 4 }}>
@@ -117,7 +117,7 @@ export default function AdminClients() {
                   </div>
                 </div>
                 <div style={{ borderTop: "1px solid #F5F5F5", paddingTop: 10, display: "flex", justifyContent: "flex-end" }}>
-                  <button onClick={() => setCredModal(c)} style={{ fontSize: 11, border: "1px solid #E5E7EB", background: "none", cursor: "pointer", color: "#6366F1", padding: "4px 10px", borderRadius: 6, fontWeight: 600 }}>
+                  <button onClick={() => setCredModal(c)} style={{ fontSize: 11, border: "1px solid #E5E7EB", background: "none", cursor: "pointer", color: "#356A8A", padding: "4px 10px", borderRadius: 6, fontWeight: 600 }}>
                     Set / Reset Portal Access
                   </button>
                 </div>
@@ -214,7 +214,7 @@ function PortalCredModal({ client, onClose, toast }) {
 
   return (
     <Modal title={`Portal Access — ${client.name}`} onClose={onClose}>
-      <div style={{ background: "#FEF3C7", borderRadius: 8, padding: "8px 12px", marginBottom: 14, fontSize: 12, color: "#78350F" }}>
+      <div style={{ background: "#EAF1F6", borderRadius: 8, padding: "8px 12px", marginBottom: 14, fontSize: 12, color: "#78350F" }}>
         Set a password and share it with the client through a secure channel (not email in plain text). It will not be shown here again.
       </div>
       <Field label="Contact Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
