@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../../api/client";
+import api, { fileUrl } from "../../api/client";
 import { useToast } from "../../context/ToastContext";
 import { Btn, Field, Input, Sel, Textarea, Modal, Badge, Empty } from "../../components/ui";
 import Icon from "../../components/Icon";
