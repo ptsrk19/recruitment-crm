@@ -72,6 +72,16 @@ export default function AdminDashboard() {
           </div>)}</div>}
       </div>
 
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))",gap:16,marginBottom:20}}>
+        <div style={{background:"#fff",border:"1.5px solid #F0F0F0",borderRadius:12,padding:18}}>
+          <h3 style={{fontSize:15,margin:"0 0 12px"}}>Due Invoices</h3>
+          {(d.dueInvoiceList||[]).length===0?<p style={{fontSize:12,color:"#999"}}>No invoices currently due.</p>:d.dueInvoiceList.map(i=><div key={i.id} style={{padding:"7px 0",borderBottom:"1px solid #eee",fontSize:12,display:"flex",justifyContent:"space-between"}}><span>{i.invoiceNo} · {fmtDate(i.dueDate)}</span><strong>{INR(i.totalAmount||0)}</strong></div>)}
+        </div>
+        <div style={{background:"#fff",border:"1.5px solid #FECACA",borderRadius:12,padding:18}}>
+          <h3 style={{fontSize:15,margin:"0 0 12px"}}>Overdue Invoices</h3>
+          {(d.overdueInvoiceList||[]).length===0?<p style={{fontSize:12,color:"#999"}}>No overdue invoices.</p>:d.overdueInvoiceList.map(i=><div key={i.id} style={{padding:"7px 0",borderBottom:"1px solid #eee",fontSize:12,display:"flex",justifyContent:"space-between"}}><span>{i.invoiceNo} · {fmtDate(i.dueDate)}</span><strong>{INR(i.totalAmount||0)}</strong></div>)}
+        </div>
+      </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 16, marginBottom: 20 }}>
         <div style={{ background: "#fff", border: "1.5px solid #F0F0F0", borderRadius: 12, padding: 20 }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, margin: "0 0 16px" }}>Candidate Pipeline</h3>
