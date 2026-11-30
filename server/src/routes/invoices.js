@@ -49,6 +49,7 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
   if (!existing) return res.status(404).json({ error: "Invoice not found" });
   const b = req.body || {};
   if(existing.published && ["ctc","billingType","billingRate","issuedAt","clientGstin"].some(k=>b[k]!==undefined)) return res.status(409).json({error:"Published invoice financial details are locked because they have already been posted to the accounting ledger. Use a credit note/adjustment workflow."});
+  if(b.status==="Paid"&&existing.status!=="Paid") return res.status(400).json({error:"Do not mark an invoice paid manually. Record the actual receipt so the bank/cash and ledger entries are created."});
   if (b.invoiceNo !== undefined && !String(b.invoiceNo).trim()) return res.status(400).json({ error: "Invoice number cannot be empty." });
   if (b.issuedAt !== undefined && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(b.issuedAt))) return res.status(400).json({ error: "Enter a valid invoice date." });
 
@@ -96,6 +97,7 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
 router.post("/:id/payments", requireRole("ADMIN"), async (req, res) => {
   const invoice = await prisma.invoice.findFirst({ where: { id: req.params.id, orgId: req.user.orgId } });
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
+  if(!invoice.published) return res.status(409).json({error:"Publish the invoice before recording a customer receipt."});
   const b = req.body || {};
   const amount = Number(b.amount);
   const paymentDate = String(b.paymentDate || "");
