@@ -4,6 +4,7 @@ const prisma = require("../lib/prisma");
 const { auth, requireRole } = require("../middleware/auth");
 const { todayStr, addDays } = require("../lib/dates");
 const { computeFee } = require("../lib/billing");
+const { extractDocumentText, screenCvAgainstJob } = require("../lib/cv-screening");
 
 router.use(auth);
 
@@ -164,7 +165,19 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   res.json(c);
 });
 
-// CLIENT-only: flag a submission as a duplicate (scoped to their own candidates).
+
+router.post("/:id/screen", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
+  const candidate = await loadScoped(req);
+  if (!candidate) return res.status(404).json({ error: "Candidate not found" });
+  if (!candidate.cvFileId) return res.status(400).json({ error: "Upload a CV before screening" });
+  if (!candidate.jobId) return res.status(400).json({ error: "Assign the candidate to a job before screening" });
+  const job = await prisma.job.findFirst({ where: { id: candidate.jobId, orgId: req.user.orgId, ...(req.user.role === "RECRUITER" ? { assignedRecruiters: { has: req.user.id } } : {}) } });
+  if (!job) return res.status(404).json({ error: "Assigned job not found" });
+  const result = screenCvAgainstJob(candidate.cvText || "", job.jdText || "", candidate, job);
+  const updated = await prisma.candidate.update({ where: { id: candidate.id }, data: { screeningScore: result.score, screeningDetails: result } });
+  res.json({ screeningScore: updated.screeningScore, screeningDetails: updated.screeningDetails });
+});
+\n// CLIENT-only: flag a submission as a duplicate (scoped to their own candidates).
 router.post("/:id/flag-duplicate", requireRole("CLIENT"), async (req, res) => {
   const existing = await loadScoped(req);
   if (!existing) return res.status(404).json({ error: "Candidate not found" });
@@ -193,11 +206,17 @@ async function handleUpload(req, res, field) {
     const mimeAllowed = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"];
     if (!mimeAllowed.includes(req.file.mimetype)) return res.status(400).json({ error: "Unsupported CV file type." });
   }
+  const ext = (req.file.originalname || "").toLowerCase().split(".").pop();
+  const extractedText = field === "cv" ? await extractDocumentText(req.file.buffer, ext) : "";
   const file = await prisma.fileAsset.create({
     data: { orgId: req.user.orgId, filename: req.file.originalname, mimeType: req.file.mimetype, size: req.file.size, data: req.file.buffer },
   });
   const fkField = field === "cv" ? "cvFileId" : "videoFileId";
-  await prisma.candidate.update({ where: { id: existing.id }, data: { [fkField]: file.id } });
+  const updated = await prisma.candidate.update({ where: { id: existing.id }, data: { [fkField]: file.id, ...(field === "cv" ? { cvText: extractedText || null } : {}) } });
+  if (field === "cv" && updated.jobId) {
+    const job = await prisma.job.findFirst({ where: { id: updated.jobId, orgId: req.user.orgId } });
+    if (job) { const result = screenCvAgainstJob(extractedText || "", job.jdText || "", updated, job); await prisma.candidate.update({ where: { id: updated.id }, data: { screeningScore: result.score, screeningDetails: result } }); }
+  }
   res.status(201).json({ id: file.id, filename: file.filename, mimeType: file.mimeType, size: file.size });
 }
 
