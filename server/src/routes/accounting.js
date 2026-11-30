@@ -135,8 +135,8 @@ router.post("/documents", async (req,res) => {
   try {
     const result=await prisma.$transaction(async tx=>{
       await ensureAccounts(tx,org(req));
-      const debitCode=type==="CAPITAL"?(partner?.accountCode||"3000"):type==="DRAWING"?"3010":type==="LOAN"?"1010":type==="PAYROLL"?"5010":categoryCode;
-      const creditCode=type==="CAPITAL"?(paymentMode==="BANK"?"1010":"1000"):type==="DRAWING"?(paymentMode==="BANK"?"1010":"1000"):type==="LOAN"?"2200":type==="PAYROLL"?"2000":(paymentMode==="BANK"?"1010":paymentMode==="CASH"?"1000":(supplier?.accountCode||"2000"));
+      const debitCode=type==="CAPITAL"?(paymentMode==="BANK"?"1010":"1000"):type==="DRAWING"?"3010":type==="LOAN"?(paymentMode==="BANK"?"1010":"1000"):type==="PAYROLL"?"5010":categoryCode;
+      const creditCode=type==="CAPITAL"?(partner?.accountCode||"3000"):type==="DRAWING"?(paymentMode==="BANK"?"1010":"1000"):type==="LOAN"?"2200":type==="PAYROLL"?"2000":(paymentMode==="BANK"?"1010":paymentMode==="CASH"?"1000":(supplier?.accountCode||"2000"));
       const debitForCapital=type==="CAPITAL"?taxable:taxable;
       const lines=[{code:debitCode,debit:debitForCapital,partyName:b.partyName},{code:"1200",debit:cgst},{code:"1210",debit:sgst},{code:"1220",debit:igst},{code:creditCode,credit:total,partyName:b.partyName}].filter(x=>x.debit||x.credit);
       const entry=await postJournal(tx,req,{date,description:b.description,sourceType:type,lines});
