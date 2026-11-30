@@ -34,6 +34,7 @@ router.post("/", async (req, res) => {
       billingRate,
       fee,
       startDate: b.startDate || todayStr(),
+      billRaiseDate: client.invoiceTrigger === "DAYS_AFTER_JOINING" ? addDays(b.startDate || todayStr(), Math.max(0, Number(client.invoiceTriggerDays) || 0)) : (b.startDate || todayStr()),
       placedAt: todayStr(),
       feedback: b.feedback || null,
     },
@@ -55,7 +56,7 @@ router.put("/:id", async (req, res) => {
   const { fee, billingType, billingRate } = computeFee(client, ctc);
   const placement = await prisma.placement.update({
     where: { id: existing.id },
-    data: { ctc, billingType, billingRate, fee, startDate: b.startDate ?? existing.startDate, feedback: b.feedback ?? existing.feedback },
+    data: { ctc, billingType, billingRate, fee, startDate: b.startDate ?? existing.startDate, billRaiseDate: client.invoiceTrigger === "DAYS_AFTER_JOINING" ? addDays(b.startDate ?? existing.startDate, Math.max(0, Number(client.invoiceTriggerDays) || 0)) : (b.startDate ?? existing.startDate), feedback: b.feedback ?? existing.feedback },
   });
   res.json(placement);
 });
