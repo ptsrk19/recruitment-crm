@@ -122,7 +122,7 @@ router.post("/partners", async (req,res) => {
   } catch(e){res.status(409).json({error:"Could not add partner. Check for duplicate details."});}
 });
 router.post("/suppliers", async (req,res) => {
-  const b=req.body||{}; if(!String(b.name||"").trim()) return res.status(400).json({error:"Supplier name is required"});
+  const b=req.body||{}; if(!String(b.name||"").trim()) return res.status(400).json({error:"Supplier name is required"}); if(b.stateCode&&!/^\\d{2}$/.test(String(b.stateCode))) return res.status(400).json({error:"Supplier state code must be two digits."}); if(b.gstin&&(!/^\\d{2}/.test(String(b.gstin))||b.stateCode&&String(b.gstin).slice(0,2)!==String(b.stateCode))) return res.status(400).json({error:"Supplier GSTIN first two digits must match the selected state code."});
   try {
     const created=await prisma.$transaction(async tx=>{
       await ensureAccounts(tx,org(req));
@@ -157,6 +157,11 @@ router.post("/documents", async (req,res) => {
   const supplier=type==="PURCHASE"?await prisma.accountingSupplier.findFirst({where:{orgId:org(req),name:String(b.partyName||"")}}):null;
   if((type==="CAPITAL"||type==="DRAWING")&&!partner) return res.status(400).json({error:"Select an existing partner name in the party field."});
   if(type==="PURCHASE"&&!supplier) return res.status(400).json({error:"Add/select an existing supplier name in the party field."});
+  if(type==="PURCHASE"&&(cgst||sgst||igst)){
+    if(!supplier.stateCode||!orgRecord?.gstStateCode) return res.status(400).json({error:"Set your organisation GST state and the supplier state before entering purchase GST."});
+    if(supplier.stateCode===orgRecord.gstStateCode && (igst>0 || Math.abs(cgst-sgst)>0.01)) return res.status(400).json({error:"Same-state purchase must use equal CGST and SGST, not IGST."});
+    if(supplier.stateCode!==orgRecord.gstStateCode && (cgst>0||sgst>0||igst<=0)) return res.status(400).json({error:"Inter-state purchase must use IGST only."});
+  }
   if(type==="LOAN"&&paymentMode==="CREDIT") return res.status(400).json({error:"For a loan received, choose Bank or Cash as the receipt mode."});
   if((type==="CAPITAL"||type==="DRAWING")&&paymentMode==="CREDIT") return res.status(400).json({error:"Partner capital and drawings must be recorded through bank or cash."});
   const categoryCode=type==="PAYROLL"?"5010":type==="PURCHASE"?"5030":type==="CAPITAL"?"3000":type==="DRAWING"?"3010":type==="LOAN"?"2200":String(b.expenseAccountCode||"5000");
