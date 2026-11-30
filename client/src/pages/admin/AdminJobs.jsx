@@ -24,8 +24,10 @@ export default function AdminJobs() {
   const save = async () => {
     if (!form.clientId || !form.title) return toast("Client and job title are required", "error");
     try {
-      if (modal === "add") await api.post("/jobs", form);
-      else await api.put(`/jobs/${form.id}`, form);
+      let saved;
+      if (modal === "add") saved = (await api.post("/jobs", form)).data;
+      else saved = (await api.put(`/jobs/${form.id}`, form)).data;
+      if (form.jdUpload) { const fd = new FormData(); fd.append("file", form.jdUpload); await api.post(`/jobs/${saved.id}/jd`, fd, { headers: { "Content-Type": "multipart/form-data" } }); }
       toast(modal === "add" ? "Job added" : "Job updated");
       setModal(null);
       load();
@@ -89,6 +91,7 @@ export default function AdminJobs() {
                       {cl?.name} · {j.location} · {remaining} of {j.openPositions} open
                     </p>
                     <p style={{ margin: 0, fontSize: 12, color: "#888" }}>{j.skills}</p>
+                    {j.jdFile && <a href={fileUrl(j.jdFile.id)} target="_blank" rel="noreferrer" style={{fontSize:12,color:"#356A8A"}}>View JD: {j.jdFile.filename}</a>}
                   </div>
                   <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                     <button onClick={() => adjust(j, -1)} disabled={remaining <= 0} style={{ border: "1px solid #FCA5A5", background: "#FEF2F2", color: "#DC2626", borderRadius: 6, padding: "4px 8px", fontSize: 11, cursor: "pointer" }}>− Close 1</button>
@@ -127,6 +130,7 @@ export default function AdminJobs() {
             </Field>
           </div>
           <Field label="Skills (comma separated)"><Input value={form.skills || ""} onChange={(e) => setForm({ ...form, skills: e.target.value })} /></Field>
+          <Field label="Job Description document (PDF, DOC, DOCX)"><input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setForm({ ...form, jdUpload: e.target.files?.[0] || null })} />{form.jdFile && <div style={{fontSize:12,marginTop:5}}>Current: {form.jdFile.filename}</div>}</Field>
           <Field label="Description"><Textarea value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
           <Field label="Assigned Recruiters">
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
