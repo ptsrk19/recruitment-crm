@@ -5,7 +5,7 @@ import { fmtDate, daysBetween, todayStr, fmtL, INR } from "../../utils/format";
 import { Btn, Field, Input, Sel, Modal, Tag, Empty } from "../../components/ui";
 import Icon from "../../components/Icon";
 
-const defaults = { name: "", contact: "", email: "", phone: "", industry: "", gstin: "", billingRate: "8.33", paymentTerms: "30", useBins: false, ctcBins: [], billingAddress: "", msaExpiry: "" };
+const defaults = { name: "", contact: "", email: "", phone: "", industry: "", gstin: "", billingRate: "8.33", paymentTerms: "30", useBins: false, ctcBins: [], billingAddress: "", msaExpiry: "", invoiceTrigger: "JOINING_DATE", invoiceTriggerDays: "0" };
 
 export default function AdminClients() {
   const toast = useToast();
@@ -140,6 +140,15 @@ export default function AdminClients() {
             <Field label="MSA Expiry"><Input type="date" value={form.msaExpiry || ""} onChange={(e) => setForm({ ...form, msaExpiry: e.target.value })} /></Field>
           </div>
           <Field label="Billing Address"><Input value={form.billingAddress || ""} onChange={(e) => setForm({ ...form, billingAddress: e.target.value })} /></Field>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <Field label="MSA Invoice Raise Timing">
+              <Sel value={form.invoiceTrigger || "JOINING_DATE"} onChange={(e) => setForm({ ...form, invoiceTrigger: e.target.value })}>
+                <option value="JOINING_DATE">On date of joining</option>
+                <option value="DAYS_AFTER_JOINING">Days after joining</option>
+              </Sel>
+            </Field>
+            {form.invoiceTrigger === "DAYS_AFTER_JOINING" && <Field label="Days after joining"><Input type="number" min="0" value={form.invoiceTriggerDays ?? "0"} onChange={(e) => setForm({ ...form, invoiceTriggerDays: e.target.value })} /></Field>}
+          </div>
 
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 12, cursor: "pointer" }}>
             <input type="checkbox" checked={!!form.useBins} onChange={(e) => setForm({ ...form, useBins: e.target.checked })} />
