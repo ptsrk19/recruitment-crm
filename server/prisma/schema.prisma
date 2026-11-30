@@ -83,7 +83,9 @@ model Client {
   billingRate    Float     @default(0)
   useBins        Boolean   @default(false)
   ctcBins        Json      @default("[]")
-  paymentTerms   Int       @default(30)
+  paymentTerms   Int       @default(30) // days allowed to pay after invoice
+  invoiceTrigger String   @default("JOINING_DATE") // JOINING_DATE | DAYS_AFTER_JOINING
+  invoiceTriggerDays Int  @default(0)
   msaExpiry      String?
   msaFileId      String?   @unique
   msaFile        FileAsset? @relation("ClientMsa", fields: [msaFileId], references: [id])
@@ -170,6 +172,14 @@ model Candidate {
   aiScore     Int?
   tags        String[] @default([])
   notes       String?  @db.Text
+  currentCtc  Float?
+  expectedCtc Float?
+  noticePeriod String?
+  noticePeriodOther String?
+  lastWorkingDate String?
+  offerDoj String?
+  offeredCtc Float?
+  confirmedDoj String?
   isDuplicate Boolean  @default(false)
   cvFileId    String?  @unique
   cvFile      FileAsset? @relation("CandidateCv", fields: [cvFileId], references: [id])
@@ -202,6 +212,7 @@ model Placement {
   billingRate   Float    // percentage (e.g. 8.33) if PERCENTAGE, flat fee in ₹ if FLAT
   fee           Float
   startDate     String
+  billRaiseDate String?
   placedAt      String
   invoiceStatus String   @default("Draft")
   feedback      String?  @db.Text
