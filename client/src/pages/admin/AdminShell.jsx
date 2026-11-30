@@ -10,6 +10,7 @@ import AdminInterviews from "./AdminInterviews";
 import AdminPlacements from "./AdminPlacements";
 import AdminRecruiters from "./AdminRecruiters";
 import AdminSettings from "./AdminSettings";
+import AdminReports from "./AdminReports";
 
 const NAV = [
   { to: "", label: "Dashboard", icon: "dashboard" },
@@ -19,7 +20,8 @@ const NAV = [
   { to: "interviews", label: "Interviews", icon: "calendar" },
   { to: "placements", label: "Placements & Invoices", icon: "invoices" },
   { to: "recruiters", label: "Recruiters", icon: "recruiter" },
-  { to: "settings", label: "Reports & Settings", icon: "settings" },
+  { to: "reports", label: "Custom Reports", icon: "download" },
+  { to: "settings", label: "Settings", icon: "settings" },
 ];
 
 export default function AdminShell() {
@@ -82,6 +84,7 @@ export default function AdminShell() {
           <Route path="interviews" element={<AdminInterviews />} />
           <Route path="placements" element={<AdminPlacements />} />
           <Route path="recruiters" element={<AdminRecruiters />} />
+          <Route path="reports" element={<AdminReports />} />
           <Route path="settings" element={<AdminSettings />} />
         </Routes>
       </main>
