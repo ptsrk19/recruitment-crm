@@ -5,11 +5,11 @@ async function extractDocumentText(buffer, ext) {
   try {
     if (ext === "pdf") {
       const parsed = await pdfParse(buffer);
-      return (parsed.text || "").replace(/\\s+/g, " ").trim();
+      return (parsed.text || "").replace(/\s+/g, " ").trim();
     }
     if (ext === "docx") {
       const parsed = await mammoth.extractRawText({ buffer });
-      return (parsed.value || "").replace(/\\s+/g, " ").trim();
+      return (parsed.value || "").replace(/\s+/g, " ").trim();
     }
     // Legacy .doc files are retained for download; text extraction is not reliable
     // without a dedicated legacy Word converter.
@@ -21,7 +21,7 @@ async function extractDocumentText(buffer, ext) {
 }
 
 function normalize(text) {
-  return String(text || "").toLowerCase().replace(/[^a-z0-9+#.]+/g, " ").split(/\\s+/).filter(Boolean);
+  return String(text || "").toLowerCase().replace(/[^a-z0-9+#.]+/g, " ").split(/\s+/).filter(Boolean);
 }
 function unique(values) { return [...new Set(values)]; }
 function screenCvAgainstJob(cvText, jdText, candidate, job) {
