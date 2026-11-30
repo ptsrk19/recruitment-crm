@@ -139,6 +139,11 @@ router.post("/documents", async (req,res) => {
   const orgRecord=await prisma.organization.findUnique({where:{id:org(req)}});
   if((cgst||sgst)&&!orgRecord?.gstStateCode) return res.status(400).json({error:"Set the organisation GST registration state before entering GST transactions."});
   if(cgst&&igst||sgst&&igst) return res.status(400).json({error:"A transaction cannot contain both IGST and CGST/SGST."});
+  if((type==="CAPITAL"||type==="DRAWING"||type==="LOAN"||type==="PAYROLL")&&(cgst||sgst||igst)) return res.status(400).json({error:"GST amounts are not applicable to capital, drawings, loan or salary journal entries."});
+  if(type==="PURCHASE"&&cgst&&sgst&&Math.abs(cgst-sgst)>0.01) return res.status(400).json({error:"For an intra-state purchase, CGST and SGST should be equal."});
+  if(type==="PURCHASE"&&((cgst||sgst)&&igst)) return res.status(400).json({error:"Choose either CGST+SGST or IGST for a purchase."});
+  const itcEligible=b.itcEligible!==false;
+  if((cgst||sgst||igst)&&!itcEligible&&type==="PURCHASE") { /* tax will be included in purchase expense */ }
   const paymentMode=b.paymentMode||"CREDIT", paid=paymentMode==="CREDIT"?0:total;
   const bank=paymentMode==="BANK"&&b.bankAccountId?await prisma.bankAccount.findFirst({where:{id:b.bankAccountId,orgId:org(req)}}):null;
   if(paymentMode==="BANK"&&!bank) return res.status(400).json({error:"Select a valid bank account."});
@@ -156,9 +161,11 @@ router.post("/documents", async (req,res) => {
       const debitCode=type==="CAPITAL"?bankCode:type==="DRAWING"?(partner?.drawingsAccountCode||"3010"):type==="LOAN"?(bankCode):type==="PAYROLL"?"5010":categoryCode;
       const creditCode=type==="CAPITAL"?(partner?.accountCode||"3000"):type==="DRAWING"?bankCode:type==="LOAN"?"2200":type==="PAYROLL"?"2000":(paymentMode==="BANK"?bankCode:paymentMode==="CASH"?"1000":(supplier?.accountCode||"2000"));
       const debitForCapital=type==="CAPITAL"?taxable:taxable;
-      const lines=[{code:debitCode,debit:debitForCapital,partyName:b.partyName},{code:"1200",debit:cgst},{code:"1210",debit:sgst},{code:"1220",debit:igst},{code:creditCode,credit:total,partyName:b.partyName}].filter(x=>x.debit||x.credit);
+      const inputTaxLines=itcEligible?[{code:"1200",debit:cgst},{code:"1210",debit:sgst},{code:"1220",debit:igst}]:[];
+      const expenseDebit=debitForCapital+(!itcEligible?cgst+sgst+igst:0);
+      const lines=[{code:debitCode,debit:expenseDebit,partyName:b.partyName},...inputTaxLines,{code:creditCode,credit:total,partyName:b.partyName}].filter(x=>x.debit||x.credit);
       const entry=await postJournal(tx,req,{date,description:b.description,sourceType:type,lines});
-      const doc=await tx.accountingDocument.create({data:{orgId:org(req),docType:type,docNo:String(b.docNo||type+"-"+Date.now()),docDate:date,partyName:b.partyName||null,description:b.description,taxableAmount:taxable,cgst,sgst,igst,totalAmount:total,paidAmount:paid,paymentMode,bankAccountId:bank?.id||null,expenseAccountId:null,journalEntryId:entry.id,metadata:b.metadata||{},supplierId:supplier?.id||null,createdById:req.user.id}});
+      const doc=await tx.accountingDocument.create({data:{orgId:org(req),docType:type,docNo:String(b.docNo||type+"-"+Date.now()),docDate:date,partyName:b.partyName||null,description:b.description,taxableAmount:taxable,cgst,sgst,igst,totalAmount:total,paidAmount:paid,itcEligible,paymentMode,bankAccountId:bank?.id||null,expenseAccountId:null,journalEntryId:entry.id,metadata:b.metadata||{},supplierId:supplier?.id||null,createdById:req.user.id}});
       if(bank&&paid) await tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:date,description:b.description,amount:(type==="CAPITAL"||type==="LOAN")?total:-total,source:"MANUAL",journalEntryId:entry.id}});
       return {doc,entry};
     });
@@ -267,7 +274,7 @@ router.get("/reports/gstr3b", async (req,res) => {
   const from=String(req.query.from||"2000-01-01"),to=String(req.query.to||"2999-12-31");
   const [sales,purchases]=await Promise.all([
     prisma.invoice.findMany({where:{orgId:org(req),published:true,issuedAt:{gte:from,lte:to}}}),
-    prisma.accountingDocument.findMany({where:{orgId:org(req),docType:"PURCHASE",docDate:{gte:from,lte:to}}})
+    prisma.accountingDocument.findMany({where:{orgId:org(req),docType:"PURCHASE",itcEligible:true,docDate:{gte:from,lte:to}}})
   ]);
   const sum=(xs,k)=>money(xs.reduce((a,x)=>a+n(x[k]),0));
   const outward={taxable:sum(sales,"feeAmount"),cgst:sum(sales,"cgst"),sgst:sum(sales,"sgst"),igst:sum(sales,"igst")};
