@@ -172,8 +172,20 @@ router.get("/payroll", async (req,res) => res.json(await prisma.salarySlip.findM
 router.post("/payroll/:id/mark-paid", async (req,res) => {
   const slip=await prisma.salarySlip.findFirst({where:{id:req.params.id,orgId:org(req)}});
   if(!slip) return res.status(404).json({error:"Salary slip not found"});
-  const paid=await prisma.salarySlip.update({where:{id:slip.id},data:{status:"PAID",paidDate:String(req.body?.paidDate||new Date().toISOString().slice(0,10))}});
-  res.json(paid);
+  if(slip.status==="PAID") return res.status(409).json({error:"This salary slip is already marked paid."});
+  const bank=await prisma.bankAccount.findFirst({where:{id:String(req.body?.bankAccountId||""),orgId:org(req)}});
+  if(!bank) return res.status(400).json({error:"Select the bank account used to pay this salary."});
+  const paidDate=String(req.body?.paidDate||new Date().toISOString().slice(0,10));
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(paidDate)) return res.status(400).json({error:"Enter a valid payment date."});
+  try {
+    const result=await prisma.$transaction(async tx=>{
+      await ensureAccounts(tx,org(req));
+      const entry=await postJournal(tx,req,{date:paidDate,description:"Salary paid "+slip.month,sourceType:"PAYROLL_PAYMENT",sourceId:slip.id,lines:[{code:"2000",debit:n(slip.netPay)},{code:"1010",credit:n(slip.netPay)}]});
+      await tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:paidDate,description:"Salary payment "+slip.month,amount:-n(slip.netPay),source:"MANUAL",journalEntryId:entry.id}});
+      return tx.salarySlip.update({where:{id:slip.id},data:{status:"PAID",paidDate,bankAccountId:bank.id}});
+    });
+    res.json(result);
+  } catch(e){res.status(400).json({error:e.message||"Unable to record salary payment"});}
 });
 router.get("/my-payslips", async (req,res) => {
   if(req.user.role!=="RECRUITER") return res.status(403).json({error:"Recruiter access only"});
