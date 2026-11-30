@@ -113,7 +113,7 @@ router.post("/:id/payments", requireRole("ADMIN"), async (req, res) => {
   const result=await prisma.$transaction(async tx=>{
     await ensureAccountingAccounts(tx,req.user.orgId);
     const payment=await tx.invoicePayment.create({data:{orgId:req.user.orgId,invoiceId:invoice.id,amount,paymentDate,referenceNo,bankAccountId:bank?.id||null,notes:b.notes||null,createdById:req.user.id}});
-    const receiptEntry=await postInvoiceJournal(tx,{orgId:req.user.orgId,userId:req.user.id,date:paymentDate,description:"Receipt against invoice "+invoice.invoiceNo,sourceType:"INVOICE_RECEIPT",sourceId:payment.id,lines:[{code:bank?"1010":"1000",debit:amount,partyName:invoice.invoiceNo},{code:"1100",credit:amount,partyName:invoice.invoiceNo}]});
+    const receiptEntry=await postInvoiceJournal(tx,{orgId:req.user.orgId,userId:req.user.id,date:paymentDate,description:"Receipt against invoice "+invoice.invoiceNo,sourceType:"INVOICE_RECEIPT",sourceId:payment.id,lines:[{code:bank?(bank.ledgerAccountCode||"1010"):"1000",debit:amount,partyName:invoice.invoiceNo},{code:"1100",credit:amount,partyName:invoice.invoiceNo}]});
     if(bank) await tx.bankTransaction.create({data:{orgId:req.user.orgId,bankAccountId:bank.id,txnDate:paymentDate,description:"Invoice receipt "+invoice.invoiceNo,reference:referenceNo,amount,source:"MANUAL",journalEntryId:receiptEntry.id}});
     await tx.invoice.update({where:{id:invoice.id},data:{status}});
     return payment;
