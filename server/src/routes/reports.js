@@ -64,7 +64,7 @@ router.post("/custom", async (req, res) => {
     const data = await prisma.job.findMany({ where });
     rows = data.map(c => fields.map(f => f === "client" && req.user.role === "RECRUITER" ? "" : f === "client" ? c.clientId : map[f](c)));
   } else if (kind === "invoices" && req.user.role === "ADMIN") {
-    const data = await prisma.invoice.findMany({ where: { orgId }, include: { candidate: true, payments: true } });
+    const data = await prisma.invoice.findMany({ where: { orgId }, include: { candidate: true, client: true, payments: true } });
     rows = data.map(i => fields.map(f => map[f](i)));
   }
   res.json([fields, ...rows]);
