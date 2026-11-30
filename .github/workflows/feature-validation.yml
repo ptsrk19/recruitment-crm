@@ -36,6 +36,14 @@ jobs:
       - run: npx prisma validate
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/testdb
+      - name: Generate Prisma schema SQL for isolated staging review
+        run: npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > /tmp/staging-schema.sql
+      - name: Upload generated staging schema SQL
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-schema-sql
+          path: /tmp/staging-schema.sql
+          retention-days: 3
       - run: npm run build
   client:
     runs-on: ubuntu-latest
