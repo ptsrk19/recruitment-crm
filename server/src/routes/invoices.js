@@ -147,14 +147,15 @@ router.post("/:id/publish", requireRole("ADMIN"), async (req, res) => {
   const existing = await prisma.invoice.findFirst({ where: { id: req.params.id, orgId: req.user.orgId } });
   if (!existing) return res.status(404).json({ error: "Invoice not found" });
   if (existing.published) return res.status(409).json({ error: "This invoice is already published" });
-  const invoice = await prisma.invoice.update({ where: { id: existing.id }, data: { published: true, status: "Unpaid" } });
-  await prisma.$transaction(async tx=>{
+  const invoice = await prisma.$transaction(async tx=>{
+    const published=await tx.invoice.update({ where: { id: existing.id }, data: { published: true, status: "Unpaid" } });
     await ensureAccountingAccounts(tx,req.user.orgId);
-    await postInvoiceJournal(tx,{orgId:req.user.orgId,userId:req.user.id,date:invoice.issuedAt,description:"Sales invoice "+invoice.invoiceNo,sourceType:"SALES_INVOICE",sourceId:invoice.id,lines:[
-      {code:"1100",debit:invoice.totalAmount,partyName:invoice.invoiceNo},
-      {code:"4000",credit:invoice.feeAmount,partyName:invoice.invoiceNo},
-      {code:"2100",credit:invoice.cgst},{code:"2110",credit:invoice.sgst},{code:"2120",credit:invoice.igst}
+    await postInvoiceJournal(tx,{orgId:req.user.orgId,userId:req.user.id,date:published.issuedAt,description:"Sales invoice "+published.invoiceNo,sourceType:"SALES_INVOICE",sourceId:published.id,lines:[
+      {code:"1100",debit:published.totalAmount,partyName:published.invoiceNo},
+      {code:"4000",credit:published.feeAmount,partyName:published.invoiceNo},
+      {code:"2100",credit:published.cgst},{code:"2110",credit:published.sgst},{code:"2120",credit:published.igst}
     ].filter(x=>Number(x.debit||0)!==0||Number(x.credit||0)!==0)});
+    return published;
   });
   await prisma.placement.update({ where: { id: invoice.placementId }, data: { invoiceStatus: "Published" } });
   res.json(invoice);
