@@ -290,6 +290,7 @@ model InvoicePayment {
   amount        Float
   paymentDate   String
   referenceNo   String
+  bankAccountId String?
   notes         String?  @db.Text
   createdById   String
   createdAt     DateTime @default(now())
