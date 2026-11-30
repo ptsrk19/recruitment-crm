@@ -107,7 +107,7 @@ export default function AdminCandidates() {
                     <Badge text={c.status} />
                     {c.isDuplicate && <span style={{ fontSize: 10, background: "#FEE2E2", color: "#DC2626", padding: "2px 7px", borderRadius: 99, fontWeight: 700 }}>⚠ Duplicate</span>}
                     {cl && <Tag label={cl.name} />}
-                    {rec && <span style={{ fontSize: 11, color: "#6366F1", background: "#EEF2FF", padding: "1px 7px", borderRadius: 4 }}>{rec.name}</span>}
+                    {rec && <span style={{ fontSize: 11, color: "#356A8A", background: "#EAF1F6", padding: "1px 7px", borderRadius: 4 }}>{rec.name}</span>}
                   </div>
                   <p style={{ margin: "0 0 4px", fontSize: 13, color: "#666" }}>
                     {c.role}
@@ -128,7 +128,7 @@ export default function AdminCandidates() {
                   </div>
                 </div>
                 <ScorePill score={c.aiScore} />
-                <button onClick={() => { setForm({ ...c, tags: (c.tags || []).join(","), aiScore: c.aiScore || "" }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366F1", padding: 4 }}>
+                <button onClick={() => { setForm({ ...c, tags: (c.tags || []).join(","), aiScore: c.aiScore || "" }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#356A8A", padding: 4 }}>
                   <Icon name="edit" size={15} />
                 </button>
                 <button onClick={() => del(c.id)} style={{ border: "none", background: "none", cursor: "pointer", color: "#EF4444", padding: 4 }}>
