@@ -51,6 +51,13 @@ model Organization {
   interviews Interview[]
   activities Activity[]
   files      FileAsset[]
+  ledgerAccounts LedgerAccount[]
+  journalEntries JournalEntry[]
+  bankAccounts BankAccount[]
+  accountingPartners AccountingPartner[]
+  accountingSuppliers AccountingSupplier[]
+  accountingDocuments AccountingDocument[]
+  salarySlips SalarySlip[]
 }
 
 // A login. ADMIN and RECRUITER belong only to orgId. CLIENT additionally
@@ -70,6 +77,7 @@ model User {
 
   candidatesHandled Candidate[] @relation("RecruiterCandidates")
   reportTemplates   ReportTemplate[]
+  salarySlips SalarySlip[]
 
   @@index([orgId])
   @@index([clientId])
@@ -340,4 +348,154 @@ model ReportTemplate {
   updatedAt DateTime @updatedAt
 
   @@index([orgId, userId])
+}
+
+
+// ── Accounting (tenant-scoped double-entry ledger) ────────────────────────────
+model LedgerAccount {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  code String
+  name String
+  type String // ASSET, LIABILITY, EQUITY, INCOME, EXPENSE
+  parentId String?
+  isSystem Boolean @default(false)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  journalLines JournalLine[]
+  @@unique([orgId, code])
+  @@index([orgId, type])
+}
+
+model JournalEntry {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  entryNo String
+  entryDate String
+  description String
+  sourceType String // MANUAL, EXPENSE, PURCHASE, SALE, RECEIPT, PAYMENT, PAYROLL, LOAN, TRANSFER
+  sourceId String?
+  status String @default("POSTED") // POSTED, VOID
+  createdById String
+  createdAt DateTime @default(now())
+  lines JournalLine[]
+  @@unique([orgId, entryNo])
+  @@index([orgId, entryDate])
+  @@index([orgId, sourceType, sourceId])
+}
+
+model JournalLine {
+  id String @id @default(cuid())
+  entryId String
+  entry JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId String
+  account LedgerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  debit Decimal @default(0) @db.Decimal(14,2)
+  credit Decimal @default(0) @db.Decimal(14,2)
+  narration String?
+  partyName String?
+  @@index([accountId])
+}
+
+model BankAccount {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name String
+  bankName String
+  accountNumberMasked String?
+  ifsc String?
+  openingBalance Decimal @default(0) @db.Decimal(14,2)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  transactions BankTransaction[]
+  @@index([orgId])
+}
+
+model BankTransaction {
+  id String @id @default(cuid())
+  orgId String
+  bankAccountId String
+  bankAccount BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+  txnDate String
+  description String
+  reference String?
+  amount Decimal @db.Decimal(14,2) // positive=inflow, negative=outflow
+  source String @default("MANUAL") // MANUAL or STATEMENT
+  reconciled Boolean @default(false)
+  journalEntryId String?
+  createdAt DateTime @default(now())
+  @@index([orgId, txnDate])
+  @@index([bankAccountId, reconciled])
+}
+
+model AccountingPartner {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name String
+  pan String?
+  email String?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  @@index([orgId])
+}
+
+model AccountingSupplier {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name String
+  gstin String?
+  stateCode String?
+  address String? @db.Text
+  createdAt DateTime @default(now())
+  @@index([orgId])
+}
+
+model AccountingDocument {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  docType String // EXPENSE, PURCHASE, LOAN, CAPITAL, PAYROLL
+  docNo String
+  docDate String
+  partyName String?
+  description String
+  taxableAmount Decimal @db.Decimal(14,2)
+  cgst Decimal @default(0) @db.Decimal(14,2)
+  sgst Decimal @default(0) @db.Decimal(14,2)
+  igst Decimal @default(0) @db.Decimal(14,2)
+  totalAmount Decimal @db.Decimal(14,2)
+  paidAmount Decimal @default(0) @db.Decimal(14,2)
+  paymentMode String? // BANK, CASH, CREDIT
+  bankAccountId String?
+  expenseAccountId String?
+  status String @default("POSTED")
+  journalEntryId String?
+  metadata Json @default("{}")
+  createdById String
+  createdAt DateTime @default(now())
+  @@index([orgId, docType, docDate])
+}
+
+model SalarySlip {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month String // YYYY-MM
+  basic Decimal @default(0) @db.Decimal(14,2)
+  allowances Decimal @default(0) @db.Decimal(14,2)
+  deductions Decimal @default(0) @db.Decimal(14,2)
+  netPay Decimal @db.Decimal(14,2)
+  paidDate String?
+  status String @default("DRAFT") // DRAFT, PAID
+  journalEntryId String?
+  createdAt DateTime @default(now())
+  @@unique([orgId, userId, month])
+  @@index([orgId, month])
 }
