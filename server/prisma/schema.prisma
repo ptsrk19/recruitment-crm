@@ -20,6 +20,10 @@ model Organization {
   id                 String   @id @default(cuid())
   name               String
   gstin              String? // used to decide CGST+SGST vs IGST on invoices
+  gstStateCode       String?  // GST registration state code for this tenant
+  gstStateName       String?  // selected from the India State/UT master
+  gstRegistrationType String  @default("REGULAR")
+  financialYearStartMonth Int @default(4)
   pan                String?
   address            String?
   email              String?
