@@ -47,6 +47,31 @@ export default function AdminDashboard() {
         <Stat label="Today" value={d.todayCandidates} color="#8B5CF6" sub={d.today} />
       </div>
 
+      <div style={{ background: "#fff", border: "1.5px solid #F0F0F0", borderRadius: 12, padding: 20, marginBottom: 20 }}>
+        <h3 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 14px" }}>MSA Billing Pipeline</h3>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginBottom: 16 }}>
+          <div style={{ background: "#EEF2FF", borderRadius: 9, padding: 14 }}>
+            <p style={{ margin: 0, fontSize: 12, color: "#555" }}>Expected · Offer stage</p>
+            <strong style={{ fontSize: 20, color: "#4338CA" }}>{INR(d.expectedPipelineTotal || 0)}</strong>
+          </div>
+          <div style={{ background: "#ECFDF5", borderRadius: 9, padding: 14 }}>
+            <p style={{ margin: 0, fontSize: 12, color: "#555" }}>Confirmed · Placed stage</p>
+            <strong style={{ fontSize: 20, color: "#047857" }}>{INR(d.confirmedPipelineTotal || 0)}</strong>
+          </div>
+        </div>
+        <h4 style={{ fontSize: 13, margin: "0 0 8px" }}>Month-wise projection (based on MSA invoice trigger)</h4>
+        {(!d.billingPipeline || d.billingPipeline.length === 0) ? <p style={{ fontSize: 12, color: "#999" }}>No Offer or Placed candidates with DOJ details yet.</p> :
+          <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead><tr style={{ textAlign: "left", color: "#777", borderBottom: "1px solid #eee" }}><th style={{ padding: 8 }}>Month</th><th style={{ padding: 8 }}>Expected</th><th style={{ padding: 8 }}>Confirmed</th></tr></thead>
+            <tbody>{d.billingPipeline.map(m => <tr key={m.month} style={{ borderBottom: "1px solid #f3f3f3" }}><td style={{ padding: 8 }}>{new Date(m.month + "-01T00:00:00").toLocaleDateString("en-IN", { month: "short", year: "numeric" })}</td><td style={{ padding: 8 }}>{INR(m.expected)}</td><td style={{ padding: 8 }}>{INR(m.confirmed)}</td></tr>)}</tbody>
+          </table></div>}
+        <h4 style={{ fontSize: 13, margin: "18px 0 8px" }}>Billing queue · Placed candidates</h4>
+        {(!d.billingQueue || d.billingQueue.length === 0) ? <p style={{ fontSize: 12, color: "#999" }}>No placements awaiting invoice.</p> :
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>{d.billingQueue.map(p => <div key={p.placementId} style={{ display: "flex", justifyContent: "space-between", gap: 10, borderBottom: "1px solid #f3f3f3", paddingBottom: 8, fontSize: 12 }}>
+            <div><strong>{p.candidateName}</strong><div style={{ color: "#888" }}>{p.clientName} · DOJ {fmtDate(p.doj)} · Raise {fmtDate(p.billRaiseDate)}</div></div><strong>{INR(p.fee)}</strong>
+          </div>)}</div>}
+      </div>
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 16, marginBottom: 20 }}>
         <div style={{ background: "#fff", border: "1.5px solid #F0F0F0", borderRadius: 12, padding: 20 }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, margin: "0 0 16px" }}>Candidate Pipeline</h3>
