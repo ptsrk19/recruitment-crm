@@ -14,6 +14,8 @@ export default function AdminPlacements() {
   const [jobs, setJobs] = useState([]);
   const [clients, setClients] = useState([]);
   const [invModal, setInvModal] = useState(null);
+  const [paymentModal, setPaymentModal] = useState(null);
+  const [paymentForm, setPaymentForm] = useState({ amount: "", paymentDate: todayStr(), referenceNo: "", notes: "" });
   const [invForm, setInvForm] = useState({});
 
   const load = () => {
@@ -62,6 +64,10 @@ export default function AdminPlacements() {
     } catch (e) {
       toast(e.message, "error");
     }
+  };
+  const recordPayment = async () => {
+    try { await api.post(`/invoices/${paymentModal.id}/payments`, paymentForm); toast("Payment recorded"); setPaymentModal(null); setPaymentForm({ amount: "", paymentDate: todayStr(), referenceNo: "", notes: "" }); load(); }
+    catch(e) { toast(e.message, "error"); }
   };
   const deleteInvoice = async (inv) => {
     if (!confirm(`Delete invoice ${inv.invoiceNo}?`)) return;
@@ -152,9 +158,11 @@ export default function AdminPlacements() {
                   </div>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  <p style={{ margin: "0 0 8px", fontWeight: 800, fontSize: 18 }}>{INR(inv.totalAmount || 0)}</p>
+                  <p style={{ margin: "0 0 4px", fontWeight: 800, fontSize: 18 }}>{INR(inv.totalAmount || 0)}</p>
+                  <p style={{ margin: "0 0 8px", fontSize: 11, color: "#666" }}>Received: {INR((inv.payments||[]).reduce((a,p)=>a+p.amount,0))} · Balance: {INR(Math.max(0,(inv.totalAmount||0)-(inv.payments||[]).reduce((a,p)=>a+p.amount,0)))}</p>
                   <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
                     <Btn small variant="secondary" onClick={() => { setInvForm({ ...inv }); setInvModal(inv.id); }}>Edit</Btn>
+                    {inv.status !== "Paid" && <Btn small variant="green" onClick={() => { const received=(inv.payments||[]).reduce((a,p)=>a+p.amount,0); setPaymentForm({amount:String(Math.max(0,inv.totalAmount-received)),paymentDate:todayStr(),referenceNo:"",notes:""}); setPaymentModal(inv); }}>Add Payment</Btn>}
                     {!inv.published && <Btn small variant="green" onClick={() => publish(inv)}>Publish</Btn>}
                     <Btn small variant="blue" onClick={() => window.open(`${api.defaults.baseURL}/invoices/${inv.id}/html?token=${encodeURIComponent(localStorage.getItem("token"))}`, "_blank")}>Print</Btn>
                     <Btn small variant="danger" onClick={() => deleteInvoice(inv)}>Delete</Btn>
@@ -166,6 +174,16 @@ export default function AdminPlacements() {
         </div>
       )}
 
+      {paymentModal && (
+        <Modal title={`Record Payment · ${paymentModal.invoiceNo}`} onClose={() => setPaymentModal(null)}>
+          <p style={{fontSize:12,color:"#666"}}>Invoice total: {INR(paymentModal.totalAmount)} · Enter the amount received against this invoice.</p>
+          <Field label="Payment Amount (₹)"><Input type="number" min="0.01" step="0.01" value={paymentForm.amount} onChange={e=>setPaymentForm({...paymentForm,amount:e.target.value})}/></Field>
+          <Field label="Payment Date"><Input type="date" value={paymentForm.paymentDate} onChange={e=>setPaymentForm({...paymentForm,paymentDate:e.target.value})}/></Field>
+          <Field label="Reference Number / UTR"><Input value={paymentForm.referenceNo} onChange={e=>setPaymentForm({...paymentForm,referenceNo:e.target.value})}/></Field>
+          <Field label="Notes (optional)"><Textarea value={paymentForm.notes} onChange={e=>setPaymentForm({...paymentForm,notes:e.target.value})}/></Field>
+          <div style={{display:"flex",justifyContent:"flex-end",gap:8}}><Btn variant="secondary" onClick={()=>setPaymentModal(null)}>Cancel</Btn><Btn onClick={recordPayment}>Save Payment</Btn></div>
+        </Modal>
+      )}
       {invModal && (
         <Modal title={`Edit Invoice ${invForm.invoiceNo}`} onClose={() => setInvModal(null)}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
