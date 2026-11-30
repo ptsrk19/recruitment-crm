@@ -2,6 +2,7 @@ const router = require("express").Router();
 const prisma = require("../lib/prisma");
 const { auth, requireRole } = require("../middleware/auth");
 const { computeGst } = require("../lib/gst");
+const { todayStr } = require("../lib/dates");
 const { buildInvoiceHTML } = require("../lib/invoiceHtml");
 
 router.use(auth);
@@ -14,7 +15,7 @@ router.get("/", async (req, res) => {
     where.published = true; // clients only ever see published invoices
   }
   if (req.user.role === "RECRUITER") return res.status(403).json({ error: "Recruiters don't have access to invoices" });
-  const invoices = await prisma.invoice.findMany({ where, orderBy: { issuedAt: "desc" } });
+  const invoices = await prisma.invoice.findMany({ where, include: { payments: { orderBy: { paymentDate: "asc" } } }, orderBy: { issuedAt: "desc" } });
   res.json(invoices);
 });
 
@@ -70,6 +71,28 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
     await prisma.placement.update({ where: { id: invoice.placementId }, data: { invoiceStatus: placementStatus } }).catch(() => {});
   }
   res.json(invoice);
+});
+
+router.post("/:id/payments", requireRole("ADMIN"), async (req, res) => {
+  const invoice = await prisma.invoice.findFirst({ where: { id: req.params.id, orgId: req.user.orgId } });
+  if (!invoice) return res.status(404).json({ error: "Invoice not found" });
+  const b = req.body || {};
+  const amount = Number(b.amount);
+  const paymentDate = String(b.paymentDate || "");
+  const referenceNo = String(b.referenceNo || "").trim();
+  if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "Enter a valid payment amount." });
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate)) return res.status(400).json({ error: "Enter a valid payment date." });
+  if (!referenceNo) return res.status(400).json({ error: "Payment reference number is required." });
+  const payments = await prisma.invoicePayment.findMany({ where: { orgId: req.user.orgId, invoiceId: invoice.id } });
+  const alreadyPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+  const remaining = Math.max(0, invoice.totalAmount - alreadyPaid);
+  if (amount > remaining + 0.01) return res.status(400).json({ error: "Payment exceeds the outstanding invoice balance." });
+  const payment = await prisma.invoicePayment.create({ data: { orgId: req.user.orgId, invoiceId: invoice.id, amount, paymentDate, referenceNo, notes: b.notes || null, createdById: req.user.id } });
+  const newPaid = alreadyPaid + amount;
+  const status = newPaid >= invoice.totalAmount - 0.01 ? "Paid" : "Unpaid";
+  await prisma.invoice.update({ where: { id: invoice.id }, data: { status } });
+  await prisma.placement.update({ where: { id: invoice.placementId }, data: { invoiceStatus: status } }).catch(() => {});
+  res.status(201).json({ payment, paidAmount: newPaid, outstandingAmount: Math.max(0, invoice.totalAmount - newPaid), status });
 });
 
 router.post("/:id/publish", requireRole("ADMIN"), async (req, res) => {
