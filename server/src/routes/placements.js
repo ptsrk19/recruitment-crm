@@ -77,6 +77,7 @@ router.post("/:id/generate-invoice", async (req, res) => {
   if (!placement) return res.status(404).json({ error: "Placement not found" });
   if (placement.invoice) return res.status(409).json({ error: "An invoice already exists for this placement" });
   if (!placement.ctc || placement.ctc <= 0) return res.status(400).json({ error: "CTC must be set before generating an invoice" });
+  if (placement.billRaiseDate && placement.billRaiseDate > todayStr()) return res.status(409).json({ error: `Invoice can be raised on ${placement.billRaiseDate} as per the client MSA.` });
 
   const client = await prisma.client.findFirst({ where: { id: placement.clientId, orgId: req.user.orgId } });
   const org = await prisma.organization.findUnique({ where: { id: req.user.orgId } });
