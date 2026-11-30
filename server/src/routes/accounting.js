@@ -12,7 +12,7 @@ const DEFAULT_ACCOUNTS = [
   ["1000","Cash","ASSET"],["1010","Bank","ASSET"],["1100","Trade receivables","ASSET"],
   ["1200","Input CGST","ASSET"],["1210","Input SGST","ASSET"],["1220","Input IGST","ASSET"],
   ["2000","Trade payables","LIABILITY"],["2100","Output CGST","LIABILITY"],["2110","Output SGST","LIABILITY"],["2120","Output IGST","LIABILITY"],
-  ["2200","Loans payable","LIABILITY"],["3000","Partner capital","EQUITY"],["3010","Partner drawings","EQUITY"],
+  ["2200","Loans payable","LIABILITY"],["3000","Partner capital","EQUITY"],["3010","Partner drawings","EQUITY"],["3990","Opening balance equity","EQUITY"],
   ["4000","Recruitment service income","INCOME"],["5000","Operating expenses","EXPENSE"],["5010","Salaries","EXPENSE"],
   ["5020","Interest expense","EXPENSE"],["5030","Purchases","EXPENSE"]
 ];
@@ -67,7 +67,13 @@ router.post("/banks", async (req,res) => {
     const count=await tx.bankAccount.count({where:{orgId:org(req)}});
     const code="10"+String(count+1).padStart(4,"0");
     await tx.ledgerAccount.create({data:{orgId:org(req),code,name:"Bank - "+String(b.name),type:"ASSET"}});
-    return tx.bankAccount.create({data:{orgId:org(req),name:String(b.name),bankName:String(b.bankName),accountNumberMasked:b.accountNumber?String(b.accountNumber).slice(-4).padStart(String(b.accountNumber).length,"•"):null,ifsc:b.ifsc||null,openingBalance:money(b.openingBalance),ledgerAccountCode:code}});
+    const opening=money(b.openingBalance);
+    if(opening<0) throw new Error("Opening balance cannot be negative. Record an overdraft as a separate loan/liability.");
+    const bankRecord=await tx.bankAccount.create({data:{orgId:org(req),name:String(b.name),bankName:String(b.bankName),accountNumberMasked:b.accountNumber?String(b.accountNumber).slice(-4).padStart(String(b.accountNumber).length,"•"):null,ifsc:b.ifsc||null,openingBalance:opening,ledgerAccountCode:code}});
+    if(opening>0){
+      const entry=await postJournal(tx,req,{date:new Date().toISOString().slice(0,10),description:"Opening balance - "+String(b.name),sourceType:"OPENING_BALANCE",sourceId:bankRecord.id,lines:[{code,debit:opening},{code:"3990",credit:opening}]});
+    }
+    return bankRecord;
   });
   res.status(201).json(bank);
 });
@@ -152,12 +158,12 @@ router.post("/documents", async (req,res) => {
   if((type==="CAPITAL"||type==="DRAWING")&&!partner) return res.status(400).json({error:"Select an existing partner name in the party field."});
   if(type==="PURCHASE"&&!supplier) return res.status(400).json({error:"Add/select an existing supplier name in the party field."});
   if(type==="LOAN"&&paymentMode==="CREDIT") return res.status(400).json({error:"For a loan received, choose Bank or Cash as the receipt mode."});
-  if(type==="CAPITAL"&&paymentMode==="CREDIT") return res.status(400).json({error:"Partner capital introduced must be received into bank or cash."});
+  if((type==="CAPITAL"||type==="DRAWING")&&paymentMode==="CREDIT") return res.status(400).json({error:"Partner capital and drawings must be recorded through bank or cash."});
   const categoryCode=type==="PAYROLL"?"5010":type==="PURCHASE"?"5030":type==="CAPITAL"?"3000":type==="DRAWING"?"3010":type==="LOAN"?"2200":String(b.expenseAccountCode||"5000");
   try {
     const result=await prisma.$transaction(async tx=>{
       await ensureAccounts(tx,org(req));
-      const bankCode=bank?.ledgerAccountCode||"1010";
+      const bankCode=paymentMode==="BANK"?(bank?.ledgerAccountCode||"1010"):paymentMode==="CASH"?"1000":"1010";
       const debitCode=type==="CAPITAL"?bankCode:type==="DRAWING"?(partner?.drawingsAccountCode||"3010"):type==="LOAN"?(bankCode):type==="PAYROLL"?"5010":categoryCode;
       const creditCode=type==="CAPITAL"?(partner?.accountCode||"3000"):type==="DRAWING"?bankCode:type==="LOAN"?"2200":type==="PAYROLL"?"2000":(paymentMode==="BANK"?bankCode:paymentMode==="CASH"?"1000":(supplier?.accountCode||"2000"));
       const debitForCapital=type==="CAPITAL"?taxable:taxable;
