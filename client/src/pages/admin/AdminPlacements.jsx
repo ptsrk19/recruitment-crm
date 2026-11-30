@@ -204,7 +204,7 @@ export default function AdminPlacements() {
             <Field label="Due Date"><Input type="date" value={invForm.dueDate || ""} onChange={(e) => setInvForm({ ...invForm, dueDate: e.target.value })} /></Field>
             <Field label="Status">
               <Sel value={invForm.status || "Draft"} onChange={(e) => setInvForm({ ...invForm, status: e.target.value })}>
-                <option>Draft</option><option>Unpaid</option><option>Paid</option>
+                <option>Draft</option><option>Unpaid</option><option disabled>Paid (record receipt instead)</option>
               </Sel>
             </Field>
           </div>
