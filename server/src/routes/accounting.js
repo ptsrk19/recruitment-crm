@@ -39,13 +39,14 @@ async function postJournal(tx, req, {date,description,sourceType,sourceId,lines}
 }
 router.get("/bootstrap", async (req,res) => {
   await ensureAccounts(prisma,org(req));
-  const [accounts,banks,partners,suppliers] = await Promise.all([
+  const [accounts,banks,partners,suppliers,loans] = await Promise.all([
     prisma.ledgerAccount.findMany({where:{orgId:org(req),isActive:true},orderBy:{code:"asc"}}),
     prisma.bankAccount.findMany({where:{orgId:org(req),isActive:true},orderBy:{name:"asc"}}),
     prisma.accountingPartner.findMany({where:{orgId:org(req)},orderBy:{name:"asc"}}),
-    prisma.accountingSupplier.findMany({where:{orgId:org(req)},orderBy:{name:"asc"}})
+    prisma.accountingSupplier.findMany({where:{orgId:org(req)},orderBy:{name:"asc"}}),
+    prisma.accountingLoan.findMany({where:{orgId:org(req),isActive:true},orderBy:{lenderName:"asc"}})
   ]);
-  res.json({accounts,banks,partners,suppliers});
+  res.json({accounts,banks,partners,suppliers,loans});
 });
 router.get("/ledger", async (req,res) => {
   const where={orgId:org(req),status:"POSTED"};
@@ -155,6 +156,7 @@ router.post("/documents", async (req,res) => {
   if(paymentMode==="BANK"&&!bank) return res.status(400).json({error:"Select a valid bank account."});
   const partner=type==="CAPITAL"||type==="DRAWING"?await prisma.accountingPartner.findFirst({where:{orgId:org(req),name:String(b.partyName||"")}}):null;
   const supplier=type==="PURCHASE"?await prisma.accountingSupplier.findFirst({where:{orgId:org(req),name:String(b.partyName||"")}}):null;
+  const loan=type==="LOAN"?await prisma.accountingLoan.findFirst({where:{orgId:org(req),lenderName:String(b.partyName||""),isActive:true}}):null;
   if((type==="CAPITAL"||type==="DRAWING")&&!partner) return res.status(400).json({error:"Select an existing partner name in the party field."});
   if(type==="PURCHASE"&&!supplier) return res.status(400).json({error:"Add/select an existing supplier name in the party field."});
   if(type==="PURCHASE"&&(cgst||sgst||igst)){
@@ -162,6 +164,7 @@ router.post("/documents", async (req,res) => {
     if(supplier.stateCode===orgRecord.gstStateCode && (igst>0 || Math.abs(cgst-sgst)>0.01)) return res.status(400).json({error:"Same-state purchase must use equal CGST and SGST, not IGST."});
     if(supplier.stateCode!==orgRecord.gstStateCode && (cgst>0||sgst>0||igst<=0)) return res.status(400).json({error:"Inter-state purchase must use IGST only."});
   }
+  if(type==="LOAN"&&!loan) return res.status(400).json({error:"Add/select a loan account (lender) before recording the receipt."});
   if(type==="LOAN"&&paymentMode==="CREDIT") return res.status(400).json({error:"For a loan received, choose Bank or Cash as the receipt mode."});
   if((type==="CAPITAL"||type==="DRAWING")&&paymentMode==="CREDIT") return res.status(400).json({error:"Partner capital and drawings must be recorded through bank or cash."});
   const categoryCode=type==="PAYROLL"?"5010":type==="PURCHASE"?"5030":type==="CAPITAL"?"3000":type==="DRAWING"?"3010":type==="LOAN"?"2200":String(b.expenseAccountCode||"5000");
@@ -170,7 +173,7 @@ router.post("/documents", async (req,res) => {
       await ensureAccounts(tx,org(req));
       const bankCode=paymentMode==="BANK"?(bank?.ledgerAccountCode||"1010"):paymentMode==="CASH"?"1000":"1010";
       const debitCode=type==="CAPITAL"?bankCode:type==="DRAWING"?(partner?.drawingsAccountCode||"3010"):type==="LOAN"?(bankCode):type==="PAYROLL"?"5010":categoryCode;
-      const creditCode=type==="CAPITAL"?(partner?.accountCode||"3000"):type==="DRAWING"?bankCode:type==="LOAN"?"2200":type==="PAYROLL"?"2000":(paymentMode==="BANK"?bankCode:paymentMode==="CASH"?"1000":(supplier?.accountCode||"2000"));
+      const creditCode=type==="CAPITAL"?(partner?.accountCode||"3000"):type==="DRAWING"?bankCode:type==="LOAN"?(loan?.accountCode||"2200"):type==="PAYROLL"?"2000":(paymentMode==="BANK"?bankCode:paymentMode==="CASH"?"1000":(supplier?.accountCode||"2000"));
       const debitForCapital=type==="CAPITAL"?taxable:taxable;
       const inputTaxLines=itcEligible?[{code:"1200",debit:cgst},{code:"1210",debit:sgst},{code:"1220",debit:igst}]:[];
       const expenseDebit=debitForCapital+(!itcEligible?cgst+sgst+igst:0);
@@ -229,15 +232,30 @@ router.get("/my-payslips", async (req,res) => {
   if(req.user.role!=="RECRUITER") return res.status(403).json({error:"Recruiter access only"});
   res.json(await prisma.salarySlip.findMany({where:{orgId:org(req),userId:req.user.id,status:"PAID"},orderBy:{month:"desc"}}));
 });
+router.get("/loans", async (req,res)=>res.json(await prisma.accountingLoan.findMany({where:{orgId:org(req),isActive:true},orderBy:{lenderName:"asc"}})));
+router.post("/loans", async (req,res)=>{
+  const b=req.body||{};
+  if(!String(b.lenderName||"").trim()) return res.status(400).json({error:"Lender name is required."});
+  try{
+    const loan=await prisma.$transaction(async tx=>{
+      const count=await tx.accountingLoan.count({where:{orgId:org(req)}});
+      const code="22"+String(count+1).padStart(4,"0");
+      await tx.ledgerAccount.create({data:{orgId:org(req),code,name:"Loan payable - "+String(b.lenderName).trim(),type:"LIABILITY"}});
+      return tx.accountingLoan.create({data:{orgId:org(req),lenderName:String(b.lenderName).trim(),loanType:b.loanType||"TERM_LOAN",accountCode:code,reference:b.reference||null,startDate:b.startDate||null}});
+    });
+    res.status(201).json(loan);
+  }catch(e){res.status(409).json({error:"Could not create loan account."});}
+});
 router.post("/loans/repayment", async (req,res) => {
   const b=req.body||{}, principal=money(b.principal), interest=money(b.interest), date=String(b.date||"");
   const bank=await prisma.bankAccount.findFirst({where:{id:String(b.bankAccountId||""),orgId:org(req)}});
-  if(!bank||principal<=0||interest<0||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({error:"Select a bank, enter a valid date and positive principal; interest cannot be negative."});
+  const loan=await prisma.accountingLoan.findFirst({where:{id:String(b.loanId||""),orgId:org(req),isActive:true}});
+  if(!loan||!bank||principal<=0||interest<0||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({error:"Select a bank, enter a valid date and positive principal; interest cannot be negative."});
   try{
     const result=await prisma.$transaction(async tx=>{
       await ensureAccounts(tx,org(req));
       const total=money(principal+interest);
-      const entry=await postJournal(tx,req,{date,description:b.description||"Loan repayment",sourceType:"LOAN_REPAYMENT",lines:[{code:"2200",debit:principal},{code:"5020",debit:interest},{code:bank.ledgerAccountCode||"1010",credit:total}]});
+      const entry=await postJournal(tx,req,{date,description:b.description||"Loan repayment",sourceType:"LOAN_REPAYMENT",sourceId:loan.id,lines:[{code:loan.accountCode,debit:principal},{code:"5020",debit:interest},{code:bank.ledgerAccountCode||"1010",credit:total}]});
       const txn=await tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:date,description:b.description||"Loan repayment",reference:b.reference||null,amount:-total,source:"MANUAL",journalEntryId:entry.id}});
       return {entry,transaction:txn};
     });
