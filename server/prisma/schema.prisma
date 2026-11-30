@@ -438,8 +438,10 @@ model AccountingPartner {
   name String
   pan String?
   email String?
+  accountCode String?
   isActive Boolean @default(true)
   createdAt DateTime @default(now())
+  @@unique([orgId, accountCode])
   @@index([orgId])
 }
 
@@ -451,6 +453,7 @@ model AccountingSupplier {
   gstin String?
   stateCode String?
   address String? @db.Text
+  accountCode String?
   createdAt DateTime @default(now())
   @@index([orgId])
 }
@@ -475,6 +478,7 @@ model AccountingDocument {
   expenseAccountId String?
   status String @default("POSTED")
   journalEntryId String?
+  supplierId String?
   metadata Json @default("{}")
   createdById String
   createdAt DateTime @default(now())
@@ -495,6 +499,7 @@ model SalarySlip {
   paidDate String?
   status String @default("DRAFT") // DRAFT, PAID
   journalEntryId String?
+  bankAccountId String?
   createdAt DateTime @default(now())
   @@unique([orgId, userId, month])
   @@index([orgId, month])
