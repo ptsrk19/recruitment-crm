@@ -180,7 +180,7 @@ router.post("/documents", async (req,res) => {
       const expenseDebit=debitForCapital+(!itcEligible?cgst+sgst+igst:0);
       const lines=[{code:debitCode,debit:expenseDebit,partyName:b.partyName},...inputTaxLines,{code:creditCode,credit:total,partyName:b.partyName}].filter(x=>x.debit||x.credit);
       const entry=await postJournal(tx,req,{date,description:b.description,sourceType:type,lines});
-      const doc=await tx.accountingDocument.create({data:{orgId:org(req),docType:type,docNo:String(b.docNo||type+"-"+Date.now()),docDate:date,partyName:b.partyName||null,description:b.description,taxableAmount:taxable,cgst,sgst,igst,totalAmount:total,paidAmount:paid,itcEligible,paymentMode,bankAccountId:bank?.id||null,expenseAccountId:null,journalEntryId:entry.id,metadata:b.metadata||{},supplierId:supplier?.id||null,createdById:req.user.id}});
+      const doc=await tx.accountingDocument.create({data:{orgId:org(req),docType:type,docNo:String(b.docNo||type+"-"+Date.now()),docDate:date,partyName:b.partyName||null,description:b.description,taxableAmount:taxable,cgst,sgst,igst,totalAmount:total,paidAmount:paid,itcEligible,paymentMode,bankAccountId:bank?.id||null,expenseAccountId:null,journalEntryId:entry.id,status:paymentMode==="CREDIT"?"UNPAID":"PAID",metadata:b.metadata||{},supplierId:supplier?.id||null,createdById:req.user.id}});
       if(bank&&paid) await tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:date,description:b.description,amount:(type==="CAPITAL"||type==="LOAN")?total:-total,source:"MANUAL",journalEntryId:entry.id}});
       return {doc,entry};
     });
