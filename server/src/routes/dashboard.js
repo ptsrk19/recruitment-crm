@@ -51,7 +51,7 @@ router.get("/", async (req, res) => {
   // Revenue pipeline always uses the same MSA fee calculator as placements/invoices.
   const monthMap = new Map();
   const addPipeline = (date, amount, type) => {
-    if (!date || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(amount)) return;
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(amount)) return;
     const month = date.slice(0, 7);
     if (!monthMap.has(month)) monthMap.set(month, { month, expected: 0, confirmed: 0 });
     monthMap.get(month)[type] += amount;
