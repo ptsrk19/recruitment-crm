@@ -28,7 +28,7 @@ export default function AdminDashboard() {
             </div>
           )}
           {d.msaExpiring.length > 0 && (
-            <div style={{ background: "#FFFBEB", border: "1.5px solid #FCD34D", borderRadius: 10, padding: "12px 16px", display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
+            <div style={{ background: "#F5F7FA", border: "1.5px solid #FCD34D", borderRadius: 10, padding: "12px 16px", display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
               <Icon name="warning" size={16} />
               <span>
                 <strong>{d.msaExpiring.map((c) => c.name).join(", ")} MSA</strong> expiring within 60 days — action required
@@ -40,19 +40,19 @@ export default function AdminDashboard() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(140px,1fr))", gap: 10, marginBottom: 20 }}>
         <Stat label="Open Jobs" value={d.openJobs} color="#10B981" />
-        <Stat label="Candidates" value={d.totalCandidates} color="#6366F1" />
-        <Stat label="Placed" value={d.placedCandidates} color="#F59E0B" />
+        <Stat label="Candidates" value={d.totalCandidates} color="#356A8A" />
+        <Stat label="Placed" value={d.placedCandidates} color="#6B91AA" />
         <Stat label="Collected" value={fmtL(d.totalCollected)} color="#059669" />
         <Stat label="Outstanding" value={fmtL(d.totalOutstanding)} color="#EF4444" warn={d.overdueInvoices > 0} sub={d.overdueInvoices > 0 ? `${d.overdueInvoices} overdue` : undefined} />
-        <Stat label="Today" value={d.todayCandidates} color="#8B5CF6" sub={d.today} />
+        <Stat label="Today" value={d.todayCandidates} color="#607D96" sub={d.today} />
       </div>
 
       <div style={{ background: "#fff", border: "1.5px solid #F0F0F0", borderRadius: 12, padding: 20, marginBottom: 20 }}>
         <h3 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 14px" }}>MSA Billing Pipeline</h3>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginBottom: 16 }}>
-          <div style={{ background: "#EEF2FF", borderRadius: 9, padding: 14 }}>
+          <div style={{ background: "#EAF1F6", borderRadius: 9, padding: 14 }}>
             <p style={{ margin: 0, fontSize: 12, color: "#555" }}>Expected · Offer stage</p>
-            <strong style={{ fontSize: 20, color: "#4338CA" }}>{INR(d.expectedPipelineTotal || 0)}</strong>
+            <strong style={{ fontSize: 20, color: "#294F6B" }}>{INR(d.expectedPipelineTotal || 0)}</strong>
           </div>
           <div style={{ background: "#ECFDF5", borderRadius: 9, padding: 14 }}>
             <p style={{ margin: 0, fontSize: 12, color: "#555" }}>Confirmed · Placed stage</p>
@@ -89,7 +89,7 @@ export default function AdminDashboard() {
             <div key={stage} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
               <span style={{ fontSize: 12, minWidth: 110, color: "#555" }}>{stage}</span>
               <div style={{ flex: 1, background: "#F5F5F5", borderRadius: 99, height: 8 }}>
-                <div style={{ width: `${Math.min(count * 22, 100)}%`, height: 8, borderRadius: 99, background: "#6366F1", minWidth: count > 0 ? 12 : 0 }} />
+                <div style={{ width: `${Math.min(count * 22, 100)}%`, height: 8, borderRadius: 99, background: "#356A8A", minWidth: count > 0 ? 12 : 0 }} />
               </div>
               <span style={{ fontSize: 13, fontWeight: 700 }}>{count}</span>
             </div>
@@ -135,8 +135,8 @@ export default function AdminDashboard() {
         <div style={{ background: "#fff", border: "1.5px solid #F0F0F0", borderRadius: 12, padding: 20 }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, margin: "0 0 14px" }}>Interviews</h3>
           <div style={{ display: "flex", gap: 16 }}>
-            <div style={{ flex: 1, background: "#EEF2FF", borderRadius: 8, padding: "10px 14px", textAlign: "center" }}>
-              <p style={{ margin: "0 0 2px", fontSize: 24, fontWeight: 800, color: "#6366F1" }}>{d.interviewsToday}</p>
+            <div style={{ flex: 1, background: "#EAF1F6", borderRadius: 8, padding: "10px 14px", textAlign: "center" }}>
+              <p style={{ margin: "0 0 2px", fontSize: 24, fontWeight: 800, color: "#356A8A" }}>{d.interviewsToday}</p>
               <p style={{ margin: 0, fontSize: 11, color: "#888" }}>Today</p>
             </div>
             <div style={{ flex: 1, background: "#F0FDF4", borderRadius: 8, padding: "10px 14px", textAlign: "center" }}>
