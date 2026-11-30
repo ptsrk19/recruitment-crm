@@ -56,6 +56,7 @@ model Organization {
   bankAccounts BankAccount[]
   accountingPartners AccountingPartner[]
   accountingSuppliers AccountingSupplier[]
+  accountingLoans AccountingLoan[]
   accountingDocuments AccountingDocument[]
   salarySlips SalarySlip[]
 }
@@ -508,4 +509,19 @@ model SalarySlip {
   createdAt DateTime @default(now())
   @@unique([orgId, userId, month])
   @@index([orgId, month])
+}
+
+model AccountingLoan {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lenderName String
+  loanType String @default("TERM_LOAN")
+  accountCode String
+  reference String?
+  startDate String?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  @@unique([orgId, accountCode])
+  @@index([orgId])
 }
