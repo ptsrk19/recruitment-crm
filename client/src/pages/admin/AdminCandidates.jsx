@@ -115,8 +115,10 @@ export default function AdminCandidates() {
                   </p>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     {c.cvFile ? (
-                      <a href={fileUrl(c.cvFile.id)} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: "#3B82F6", background: "#EFF6FF", padding: "2px 8px", borderRadius: 4 }}>Preview CV</a>
-                      <a href={fileUrl(c.cvFile.id)} download={c.cvFile.filename} style={{ fontSize: 11, color: "#3B82F6", background: "#EFF6FF", padding: "2px 8px", borderRadius: 4 }}>Download CV</a>
+                      <>
+                        <a href={fileUrl(c.cvFile.id)} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: "#3B82F6", background: "#EFF6FF", padding: "2px 8px", borderRadius: 4 }}>Preview CV</a>
+                        <a href={fileUrl(c.cvFile.id)} download={c.cvFile.filename} style={{ fontSize: 11, color: "#3B82F6", background: "#EFF6FF", padding: "2px 8px", borderRadius: 4 }}>Download CV</a>
+                      </>
                     ) : (
                       <label style={{ fontSize: 11, color: "#888", cursor: "pointer" }}>
                         + Upload CV
