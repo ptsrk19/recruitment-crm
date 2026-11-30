@@ -59,6 +59,7 @@ model Organization {
   accountingLoans AccountingLoan[]
   accountingDocuments AccountingDocument[]
   salarySlips SalarySlip[]
+  accountingPayments AccountingPayment[]
 }
 
 // A login. ADMIN and RECRUITER belong only to orgId. CLIENT additionally
@@ -486,6 +487,7 @@ model AccountingDocument {
   journalEntryId String?
   supplierId String?
   metadata Json @default("{}")
+  payments AccountingPayment[]
   createdById String
   createdAt DateTime @default(now())
   @@index([orgId, docType, docDate])
@@ -524,4 +526,20 @@ model AccountingLoan {
   createdAt DateTime @default(now())
   @@unique([orgId, accountCode])
   @@index([orgId])
+}
+
+model AccountingPayment {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  documentId String
+  document AccountingDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  amount Decimal @db.Decimal(14,2)
+  paymentDate String
+  reference String?
+  bankAccountId String?
+  journalEntryId String?
+  createdAt DateTime @default(now())
+  @@index([orgId, paymentDate])
+  @@index([documentId])
 }
