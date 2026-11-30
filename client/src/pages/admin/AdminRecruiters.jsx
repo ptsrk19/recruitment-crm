@@ -63,7 +63,7 @@ export default function AdminRecruiters() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
                     <span style={{ fontWeight: 700, fontSize: 15 }}>{r.name}</span>
-                    <span style={{ fontSize: 11, background: "#FEF3C7", color: "#78350F", padding: "2px 8px", borderRadius: 99, fontWeight: 600 }}>Recruiter</span>
+                    <span style={{ fontSize: 11, background: "#EAF1F6", color: "#78350F", padding: "2px 8px", borderRadius: 99, fontWeight: 600 }}>Recruiter</span>
                   </div>
                   <p style={{ margin: "0 0 4px", fontSize: 13, color: "#666" }}>{r.email}</p>
                   <div style={{ display: "flex", gap: 12, fontSize: 12, color: "#888" }}>
@@ -71,7 +71,7 @@ export default function AdminRecruiters() {
                     <span style={{ color: "#059669", fontWeight: 600 }}>{placed} placed</span>
                   </div>
                 </div>
-                <button onClick={() => { setForm({ id: r.id, name: r.name, email: r.email, password: "" }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366F1", padding: 4 }}><Icon name="edit" size={15} /></button>
+                <button onClick={() => { setForm({ id: r.id, name: r.name, email: r.email, password: "" }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#356A8A", padding: 4 }}><Icon name="edit" size={15} /></button>
                 <button onClick={() => del(r.id)} style={{ border: "none", background: "none", cursor: "pointer", color: "#EF4444", padding: 4 }}><Icon name="trash" size={15} /></button>
               </div>
             );
@@ -86,7 +86,7 @@ export default function AdminRecruiters() {
           <Field label={modal === "add" ? "Password" : "New Password (leave blank to keep current)"} hint="At least 8 characters">
             <Input type="password" value={form.password || ""} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           </Field>
-          <div style={{ background: "#FEF3C7", borderRadius: 8, padding: "8px 12px", marginBottom: 12, fontSize: 12, color: "#78350F" }}>
+          <div style={{ background: "#EAF1F6", borderRadius: 8, padding: "8px 12px", marginBottom: 12, fontSize: 12, color: "#78350F" }}>
             Share the password with the recruiter through a secure channel — it will not be shown again after saving.
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
