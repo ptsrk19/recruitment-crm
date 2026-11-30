@@ -40,6 +40,7 @@ app.use("/api/invoices", require("./routes/invoices"));
 app.use("/api/interviews", require("./routes/interviews"));
 app.use("/api/activities", require("./routes/activities"));
 app.use("/api/reports", require("./routes/reports"));
+app.use("/api/accounting", require("./routes/accounting"));
 app.use("/api/dashboard", require("./routes/dashboard"));
 
 // Centralized error handler — multer file-too-large errors, CORS rejections,
