@@ -216,7 +216,7 @@ router.post("/loans/repayment", async (req,res) => {
   }catch(e){res.status(400).json({error:e.message||"Could not record loan repayment"});}
 });
 router.post("/banks/:id/import-statement", async (req,res) => {
-  const bank=await prisma.bankAccount.findFirst({where:{id:req.params.id,orgId:org(req)});
+  const bank=await prisma.bankAccount.findFirst({where:{id:req.params.id,orgId:org(req)}});
   if(!bank) return res.status(404).json({error:"Bank account not found"});
   const rows=Array.isArray(req.body?.rows)?req.body.rows:[];
   if(!rows.length||rows.length>5000) return res.status(400).json({error:"Upload a CSV statement with 1 to 5,000 rows."});
