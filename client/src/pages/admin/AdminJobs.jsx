@@ -83,7 +83,7 @@ export default function AdminJobs() {
                     <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
                       <span style={{ fontWeight: 700, fontSize: 15 }}>{j.title}</span>
                       <Badge text={j.status} />
-                      {j.postedByClient && <span style={{ fontSize: 10, background: "#EEF2FF", color: "#6366F1", padding: "1px 6px", borderRadius: 99 }}>Posted by client</span>}
+                      {j.postedByClient && <span style={{ fontSize: 10, background: "#EAF1F6", color: "#356A8A", padding: "1px 6px", borderRadius: 99 }}>Posted by client</span>}
                     </div>
                     <p style={{ margin: "0 0 4px", fontSize: 13, color: "#666" }}>
                       {cl?.name} · {j.location} · {remaining} of {j.openPositions} open
@@ -93,7 +93,7 @@ export default function AdminJobs() {
                   <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                     <button onClick={() => adjust(j, -1)} disabled={remaining <= 0} style={{ border: "1px solid #FCA5A5", background: "#FEF2F2", color: "#DC2626", borderRadius: 6, padding: "4px 8px", fontSize: 11, cursor: "pointer" }}>− Close 1</button>
                     <button onClick={() => adjust(j, 1)} style={{ border: "1px solid #6EE7B7", background: "#F0FDF4", color: "#065F46", borderRadius: 6, padding: "4px 8px", fontSize: 11, cursor: "pointer" }}>+ Add 1</button>
-                    <button onClick={() => { setForm({ ...j, salaryMin: j.salaryMin ?? "", salaryMax: j.salaryMax ?? "" }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366F1", padding: 4 }}><Icon name="edit" size={15} /></button>
+                    <button onClick={() => { setForm({ ...j, salaryMin: j.salaryMin ?? "", salaryMax: j.salaryMax ?? "" }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#356A8A", padding: 4 }}><Icon name="edit" size={15} /></button>
                     <button onClick={() => del(j.id)} style={{ border: "none", background: "none", cursor: "pointer", color: "#EF4444", padding: 4 }}><Icon name="trash" size={15} /></button>
                   </div>
                 </div>
