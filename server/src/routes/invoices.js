@@ -122,6 +122,26 @@ router.post("/:id/payments", requireRole("ADMIN"), async (req, res) => {
   res.status(201).json({ payment:result, paidAmount:newPaid, outstandingAmount:Math.max(0,invoice.totalAmount-newPaid), status });
 });
 
+router.post("/accounting/sync-published", requireRole("ADMIN"), async (req,res) => {
+  const invoices=await prisma.invoice.findMany({where:{orgId:req.user.orgId,published:true}});
+  let posted=0,alreadyPosted=0;
+  try{
+    await prisma.$transaction(async tx=>{
+      await ensureAccountingAccounts(tx,req.user.orgId);
+      for(const invoice of invoices){
+        const exists=await tx.journalEntry.findFirst({where:{orgId:req.user.orgId,sourceType:"SALES_INVOICE",sourceId:invoice.id,status:"POSTED"}});
+        if(exists){alreadyPosted++;continue;}
+        await postInvoiceJournal(tx,{orgId:req.user.orgId,userId:req.user.id,date:invoice.issuedAt,description:"Sales invoice "+invoice.invoiceNo,sourceType:"SALES_INVOICE",sourceId:invoice.id,lines:[
+          {code:"1100",debit:invoice.totalAmount,partyName:invoice.invoiceNo},
+          {code:"4000",credit:invoice.feeAmount,partyName:invoice.invoiceNo},
+          {code:"2100",credit:invoice.cgst},{code:"2110",credit:invoice.sgst},{code:"2120",credit:invoice.igst}
+        ].filter(x=>Number(x.debit||0)!==0||Number(x.credit||0)!==0)});
+        posted++;
+      }
+    });
+    res.json({posted,alreadyPosted,total:invoices.length});
+  }catch(e){res.status(400).json({error:e.message||"Could not sync published invoices"});}
+});
 router.post("/:id/publish", requireRole("ADMIN"), async (req, res) => {
   const existing = await prisma.invoice.findFirst({ where: { id: req.params.id, orgId: req.user.orgId } });
   if (!existing) return res.status(404).json({ error: "Invoice not found" });
