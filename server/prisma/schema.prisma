@@ -207,7 +207,7 @@ model Placement {
   job           Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
   clientId      String
   client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  ctc           Int
+  ctc           Float
   billingType   String   @default("PERCENTAGE") // "PERCENTAGE" or "FLAT"
   billingRate   Float    // percentage (e.g. 8.33) if PERCENTAGE, flat fee in ₹ if FLAT
   fee           Float
@@ -235,7 +235,7 @@ model Invoice {
   candidate      Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   jobId          String
   invoiceNo      String
-  ctc            Int
+  ctc            Float
   billingType    String    @default("PERCENTAGE") // "PERCENTAGE" or "FLAT"
   billingRate    Float     // percentage if PERCENTAGE, flat fee in ₹ if FLAT
   feeAmount      Float
