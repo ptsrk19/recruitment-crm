@@ -83,7 +83,7 @@ export default function AdminPlacements() {
         <Stat label="Collected" value={INR(totalCollected)} color="#059669" />
         <Stat label="Outstanding" value={INR(outstanding)} color="#3B82F6" />
         <Stat label="Overdue" value={INR(overdue)} color="#DC2626" warn={overdue > 0} />
-        <Stat label="Total Invoices" value={invoices.length} color="#6366F1" />
+        <Stat label="Total Invoices" value={invoices.length} color="#356A8A" />
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
@@ -143,7 +143,7 @@ export default function AdminPlacements() {
                     <span style={{ fontWeight: 700 }}>{inv.invoiceNo}</span>
                     <Badge text={inv.status} />
                     <span style={{ fontSize: 10, color: "#888" }}>{inv.taxType === "IGST" ? "IGST (inter-state)" : "CGST+SGST (intra-state)"}</span>
-                    <span style={{ fontSize: 10, color: "#6366F1", background: "#EEF2FF", padding: "1px 7px", borderRadius: 99, fontWeight: 700 }}>
+                    <span style={{ fontSize: 10, color: "#356A8A", background: "#EAF1F6", padding: "1px 7px", borderRadius: 99, fontWeight: 700 }}>
                       {inv.billingType === "FLAT" ? `Flat ${INR(inv.billingRate || 0)}` : `${inv.billingRate || 0}%`}
                     </span>
                   </div>
