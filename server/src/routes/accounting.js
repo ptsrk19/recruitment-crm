@@ -1,0 +1,184 @@
+const router = require("express").Router();
+const prisma = require("../lib/prisma");
+const { auth, requireRole } = require("../middleware/auth");
+
+router.use(auth, requireRole("ADMIN"));
+const org = (req) => req.user.orgId;
+const n = (v) => Number(v || 0);
+const money = (v) => Math.round((n(v) + Number.EPSILON) * 100) / 100;
+
+const DEFAULT_ACCOUNTS = [
+  ["1000","Cash","ASSET"],["1010","Bank","ASSET"],["1100","Trade receivables","ASSET"],
+  ["1200","Input CGST","ASSET"],["1210","Input SGST","ASSET"],["1220","Input IGST","ASSET"],
+  ["2000","Trade payables","LIABILITY"],["2100","Output CGST","LIABILITY"],["2110","Output SGST","LIABILITY"],["2120","Output IGST","LIABILITY"],
+  ["2200","Loans payable","LIABILITY"],["3000","Partner capital","EQUITY"],["3010","Partner drawings","EQUITY"],
+  ["4000","Recruitment service income","INCOME"],["5000","Operating expenses","EXPENSE"],["5010","Salaries","EXPENSE"],
+  ["5020","Interest expense","EXPENSE"],["5030","Purchases","EXPENSE"]
+];
+async function ensureAccounts(tx, orgId) {
+  for (const [code,name,type] of DEFAULT_ACCOUNTS) {
+    await tx.ledgerAccount.upsert({where:{orgId_code:{orgId,code}},create:{orgId,code,name,type,isSystem:true},update:{}});
+  }
+}
+async function accountId(tx, orgId, code) {
+  const a = await tx.ledgerAccount.findUnique({where:{orgId_code:{orgId,code}}});
+  if (!a) throw new Error("Required ledger account is missing: "+code);
+  return a.id;
+}
+async function postJournal(tx, req, {date,description,sourceType,sourceId,lines}) {
+  const debit = money(lines.reduce((s,l)=>s+n(l.debit),0));
+  const credit = money(lines.reduce((s,l)=>s+n(l.credit),0));
+  if (!lines.length || Math.abs(debit-credit)>0.01 || debit<=0) throw new Error("Journal entry must have equal, positive debit and credit totals.");
+  const count = await tx.journalEntry.count({where:{orgId:org(req)}});
+  return tx.journalEntry.create({data:{
+    orgId:org(req),entryNo:"JV-"+String(count+1).padStart(6,"0"),entryDate:date,
+    description,sourceType,sourceId,createdById:req.user.id,
+    lines:{create:await Promise.all(lines.map(async l=>({accountId:await accountId(tx,org(req),l.code),debit:money(l.debit),credit:money(l.credit),narration:l.narration||null,partyName:l.partyName||null})))}
+  },include:{lines:{include:{account:true}}}});
+}
+router.get("/bootstrap", async (req,res) => {
+  await ensureAccounts(prisma,org(req));
+  const [accounts,banks,partners,suppliers] = await Promise.all([
+    prisma.ledgerAccount.findMany({where:{orgId:org(req),isActive:true},orderBy:{code:"asc"}}),
+    prisma.bankAccount.findMany({where:{orgId:org(req),isActive:true},orderBy:{name:"asc"}}),
+    prisma.accountingPartner.findMany({where:{orgId:org(req)},orderBy:{name:"asc"}}),
+    prisma.accountingSupplier.findMany({where:{orgId:org(req)},orderBy:{name:"asc"}})
+  ]);
+  res.json({accounts,banks,partners,suppliers});
+});
+router.get("/ledger", async (req,res) => {
+  const where={orgId:org(req),status:"POSTED"};
+  if(req.query.from||req.query.to) where.entryDate={...(req.query.from?{gte:String(req.query.from)}:{}),...(req.query.to?{lte:String(req.query.to)}:{})};
+  const entries=await prisma.journalEntry.findMany({where,include:{lines:{include:{account:true}}},orderBy:[{entryDate:"asc"},{entryNo:"asc"}]});
+  res.json(entries);
+});
+router.post("/accounts", async (req,res) => {
+  const {code,name,type}=req.body||{};
+  if(!/^\d{3,8}$/.test(String(code||""))||!String(name||"").trim()||!["ASSET","LIABILITY","EQUITY","INCOME","EXPENSE"].includes(type)) return res.status(400).json({error:"Enter a valid account code, name and account type."});
+  try { const a=await prisma.ledgerAccount.create({data:{orgId:org(req),code:String(code),name:String(name).trim(),type}}); res.status(201).json(a); }
+  catch(e){res.status(409).json({error:"Account code already exists or is invalid."});}
+});
+router.post("/banks", async (req,res) => {
+  const b=req.body||{};
+  if(!b.name||!b.bankName) return res.status(400).json({error:"Account name and bank name are required."});
+  const bank=await prisma.bankAccount.create({data:{orgId:org(req),name:String(b.name),bankName:String(b.bankName),accountNumberMasked:b.accountNumber?String(b.accountNumber).slice(-4).padStart(String(b.accountNumber).length,"•"):null,ifsc:b.ifsc||null,openingBalance:money(b.openingBalance)}});
+  res.status(201).json(bank);
+});
+router.get("/banks/:id/transactions", async (req,res) => {
+  const bank=await prisma.bankAccount.findFirst({where:{id:req.params.id,orgId:org(req)}});
+  if(!bank) return res.status(404).json({error:"Bank account not found"});
+  res.json(await prisma.bankTransaction.findMany({where:{orgId:org(req),bankAccountId:bank.id},orderBy:{txnDate:"desc"}}));
+});
+router.post("/banks/:id/transactions", async (req,res) => {
+  const b=req.body||{}, amount=money(b.amount);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(b.txnDate||""))||!b.description||!Number.isFinite(amount)||amount===0) return res.status(400).json({error:"Date, description and non-zero amount are required. Use positive for receipt and negative for payment."});
+  const bank=await prisma.bankAccount.findFirst({where:{id:req.params.id,orgId:org(req)}});
+  if(!bank) return res.status(404).json({error:"Bank account not found"});
+  const t=await prisma.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:b.txnDate,description:b.description,reference:b.reference||null,amount,source:"MANUAL"}});
+  res.status(201).json(t);
+});
+router.post("/banks/:id/reconcile", async (req,res) => {
+  const ids=Array.isArray(req.body?.transactionIds)?req.body.transactionIds:[];
+  const bank=await prisma.bankAccount.findFirst({where:{id:req.params.id,orgId:org(req)}});
+  if(!bank) return res.status(404).json({error:"Bank account not found"});
+  await prisma.bankTransaction.updateMany({where:{id:{in:ids},orgId:org(req),bankAccountId:bank.id},data:{reconciled:true}});
+  res.json({ok:true,updated:ids.length});
+});
+router.post("/partners", async (req,res) => {
+  const b=req.body||{}; if(!String(b.name||"").trim()) return res.status(400).json({error:"Partner name is required"});
+  res.status(201).json(await prisma.accountingPartner.create({data:{orgId:org(req),name:String(b.name).trim(),pan:b.pan||null,email:b.email||null}}));
+});
+router.post("/suppliers", async (req,res) => {
+  const b=req.body||{}; if(!String(b.name||"").trim()) return res.status(400).json({error:"Supplier name is required"});
+  res.status(201).json(await prisma.accountingSupplier.create({data:{orgId:org(req),name:String(b.name).trim(),gstin:b.gstin||null,stateCode:b.stateCode||null,address:b.address||null}}));
+});
+
+// General-purpose posting: EXPENSE, PURCHASE, CAPITAL, LOAN, PAYROLL.
+// Each document creates a balanced double-entry journal in the same DB transaction.
+router.post("/documents", async (req,res) => {
+  const b=req.body||{}, allowed=["EXPENSE","PURCHASE","CAPITAL","DRAWING","LOAN","PAYROLL"];
+  const type=String(b.docType||"").toUpperCase(), date=String(b.docDate||"");
+  const taxable=money(b.taxableAmount), cgst=money(b.cgst), sgst=money(b.sgst), igst=money(b.igst), total=money(taxable+cgst+sgst+igst);
+  if(!allowed.includes(type)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!b.description||taxable<=0) return res.status(400).json({error:"Document type, valid date, description and positive taxable amount are required."});
+  const orgRecord=await prisma.organization.findUnique({where:{id:org(req)}});
+  if((cgst||sgst)&&!orgRecord?.gstStateCode) return res.status(400).json({error:"Set the organisation GST registration state before entering GST transactions."});
+  if(cgst&&igst||sgst&&igst) return res.status(400).json({error:"A transaction cannot contain both IGST and CGST/SGST."});
+  const paymentMode=b.paymentMode||"CREDIT", paid=paymentMode==="CREDIT"?0:total;
+  const bank=paymentMode==="BANK"&&b.bankAccountId?await prisma.bankAccount.findFirst({where:{id:b.bankAccountId,orgId:org(req)}}):null;
+  if(paymentMode==="BANK"&&!bank) return res.status(400).json({error:"Select a valid bank account."});
+  const categoryCode=type==="PAYROLL"?"5010":type==="PURCHASE"?"5030":type==="CAPITAL"?"3000":type==="DRAWING"?"3010":type==="LOAN"?"2200":String(b.expenseAccountCode||"5000");
+  try {
+    const result=await prisma.$transaction(async tx=>{
+      await ensureAccounts(tx,org(req));
+      const debitCode=type==="CAPITAL"?"1010":type==="DRAWING"?"3010":type==="LOAN"?"1010":type==="PAYROLL"?"5010":categoryCode;
+      const creditCode=type==="CAPITAL"?"3000":type==="DRAWING"?"1010":type==="LOAN"?"2200":type==="PAYROLL"?"1010":(paymentMode==="BANK"?"1010":paymentMode==="CASH"?"1000":"2000");
+      const lines=[{code:debitCode,debit:taxable,partyName:b.partyName},{code:"1200",debit:cgst},{code:"1210",debit:sgst},{code:"1220",debit:igst},{code:creditCode,credit:total,partyName:b.partyName}].filter(x=>x.debit||x.credit);
+      const entry=await postJournal(tx,req,{date,description:b.description,sourceType:type,lines});
+      const doc=await tx.accountingDocument.create({data:{orgId:org(req),docType:type,docNo:String(b.docNo||type+"-"+Date.now()),docDate:date,partyName:b.partyName||null,description:b.description,taxableAmount:taxable,cgst,sgst,igst,totalAmount:total,paidAmount:paid,paymentMode,bankAccountId:bank?.id||null,expenseAccountId:null,journalEntryId:entry.id,metadata:b.metadata||{},createdById:req.user.id}});
+      if(bank&&paid) await tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:date,description:b.description,amount:-total,source:"MANUAL",journalEntryId:entry.id}});
+      return {doc,entry};
+    });
+    res.status(201).json(result);
+  } catch(e){res.status(400).json({error:e.message||"Could not post accounting document"});}
+});
+router.get("/documents", async (req,res) => {
+  const where={orgId:org(req)};
+  if(req.query.type) where.docType=String(req.query.type).toUpperCase();
+  res.json(await prisma.accountingDocument.findMany({where,orderBy:{docDate:"desc"}}));
+});
+router.post("/payroll", async (req,res) => {
+  const b=req.body||{}, month=String(b.month||""), userId=String(b.userId||"");
+  if(!/^\d{4}-\d{2}$/.test(month)||!userId) return res.status(400).json({error:"Select a recruiter and salary month."});
+  const employee=await prisma.user.findFirst({where:{id:userId,orgId:org(req),role:"RECRUITER"}});
+  if(!employee) return res.status(404).json({error:"Recruiter not found in this organisation."});
+  const basic=money(b.basic), allowances=money(b.allowances), deductions=money(b.deductions), net=money(basic+allowances-deductions);
+  if(net<=0) return res.status(400).json({error:"Net salary must be positive."});
+  try {
+    const slip=await prisma.$transaction(async tx=>{
+      await ensureAccounts(tx,org(req));
+      const entry=await postJournal(tx,req,{date:month+"-01",description:"Salary "+month+" - "+employee.name,sourceType:"PAYROLL",lines:[{code:"5010",debit:net},{code:"2000",credit:net}]});
+      return tx.salarySlip.upsert({where:{orgId_userId_month:{orgId:org(req),userId,month}},create:{orgId:org(req),userId,month,basic,allowances,deductions,netPay:net,status:"DRAFT",journalEntryId:entry.id},update:{basic,allowances,deductions,netPay:net,status:"DRAFT",journalEntryId:entry.id}});
+    });
+    res.status(201).json(slip);
+  } catch(e){res.status(400).json({error:e.message||"Could not create salary slip"});}
+});
+router.get("/payroll", async (req,res) => res.json(await prisma.salarySlip.findMany({where:{orgId:org(req)},include:{user:{select:{id:true,name:true,email:true}}},orderBy:{month:"desc"}})));
+router.post("/payroll/:id/mark-paid", async (req,res) => {
+  const slip=await prisma.salarySlip.findFirst({where:{id:req.params.id,orgId:org(req)}});
+  if(!slip) return res.status(404).json({error:"Salary slip not found"});
+  const paid=await prisma.salarySlip.update({where:{id:slip.id},data:{status:"PAID",paidDate:String(req.body?.paidDate||new Date().toISOString().slice(0,10))}});
+  res.json(paid);
+});
+router.get("/my-payslips", async (req,res) => {
+  if(req.user.role!=="RECRUITER") return res.status(403).json({error:"Recruiter access only"});
+  res.json(await prisma.salarySlip.findMany({where:{orgId:org(req),userId:req.user.id,status:"PAID"},orderBy:{month:"desc"}}));
+});
+router.get("/reports/trial-balance", async (req,res) => {
+  const entries=await prisma.journalEntry.findMany({where:{orgId:org(req),status:"POSTED",...(req.query.to?{entryDate:{lte:String(req.query.to)}}:{})},include:{lines:{include:{account:true}}}});
+  const totals={};
+  for(const e of entries) for(const l of e.lines){const k=l.accountId;totals[k]??={code:l.account.code,name:l.account.name,type:l.account.type,debit:0,credit:0};totals[k].debit+=n(l.debit);totals[k].credit+=n(l.credit);}
+  res.json(Object.values(totals).map(x=>({...x,balance:money(x.debit-x.credit)})));
+});
+router.get("/reports/balance-sheet", async (req,res) => {
+  const rows=await prisma.journalLine.findMany({where:{entry:{orgId:org(req),status:"POSTED",...(req.query.to?{entryDate:{lte:String(req.query.to)}}:{})}},include:{account:true}});
+  const totals={ASSET:0,LIABILITY:0,EQUITY:0};
+  for(const l of rows){const t=l.account.type;if(totals[t]!==undefined) totals[t]+=n(l.debit)-n(l.credit);}
+  res.json({asOf:req.query.to||null,assets:money(totals.ASSET),liabilities:money(-totals.LIABILITY),equity:money(-totals.EQUITY),balancingDifference:money(totals.ASSET+totals.LIABILITY+totals.EQUITY),note:"Preliminary ledger balance sheet. Retained earnings and opening balances must be entered before statutory reliance."});
+});
+router.get("/reports/gstr1", async (req,res) => {
+  const from=String(req.query.from||"2000-01-01"),to=String(req.query.to||"2999-12-31");
+  const invoices=await prisma.invoice.findMany({where:{orgId:org(req),published:true,issuedAt:{gte:from,lte:to}},include:{client:true}});
+  res.json({period:{from,to},count:invoices.length,rows:invoices.map(i=>({invoiceNo:i.invoiceNo,date:i.issuedAt,recipient:i.client?.name,gstin:i.clientGstin||i.client?.gstin,taxableValue:i.feeAmount,cgst:i.cgst,sgst:i.sgst,igst:i.igst,total:i.totalAmount,taxType:i.taxType})),disclaimer:"GSTR-1 preparation extract only; validate place of supply, amendments, credit notes and portal schema before filing."});
+});
+router.get("/reports/gstr3b", async (req,res) => {
+  const from=String(req.query.from||"2000-01-01"),to=String(req.query.to||"2999-12-31");
+  const [sales,purchases]=await Promise.all([
+    prisma.invoice.findMany({where:{orgId:org(req),published:true,issuedAt:{gte:from,lte:to}}}),
+    prisma.accountingDocument.findMany({where:{orgId:org(req),docType:"PURCHASE",docDate:{gte:from,lte:to}}})
+  ]);
+  const sum=(xs,k)=>money(xs.reduce((a,x)=>a+n(x[k]),0));
+  const outward={taxable:sum(sales,"feeAmount"),cgst:sum(sales,"cgst"),sgst:sum(sales,"sgst"),igst:sum(sales,"igst")};
+  const input={taxable:sum(purchases,"taxableAmount"),cgst:sum(purchases,"cgst"),sgst:sum(purchases,"sgst"),igst:sum(purchases,"igst")};
+  res.json({period:{from,to},outward,inputTaxCredit:input,netTax:{cgst:money(outward.cgst-input.cgst),sgst:money(outward.sgst-input.sgst),igst:money(outward.igst-input.igst)},disclaimer:"GSTR-3B working summary only. ITC eligibility, reverse charge, exempt supplies, adjustments and cash/credit ledger balances require review before filing."});
+});
+module.exports=router;
