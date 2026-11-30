@@ -214,7 +214,7 @@ async function handleUpload(req, res, field) {
   const fkField = field === "cv" ? "cvFileId" : "videoFileId";
   const updated = await prisma.candidate.update({ where: { id: existing.id }, data: { [fkField]: file.id, ...(field === "cv" ? { cvText: extractedText || null } : {}) } });
   if (field === "cv" && updated.jobId) {
-    const job = await prisma.job.findFirst({ where: { id: updated.jobId, orgId: req.user.orgId } });
+    const job = await prisma.job.findFirst({ where: { id: updated.jobId, orgId: req.user.orgId, ...(req.user.role === "RECRUITER" ? { assignedRecruiters: { has: req.user.id } } : {}) } });
     if (job) { const result = screenCvAgainstJob(extractedText || "", job.jdText || "", updated, job); await prisma.candidate.update({ where: { id: updated.id }, data: { screeningScore: result.score, screeningDetails: result } }); }
   }
   res.status(201).json({ id: file.id, filename: file.filename, mimeType: file.mimeType, size: file.size });
