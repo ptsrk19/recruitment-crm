@@ -2,7 +2,8 @@ const router = require("express").Router();
 const prisma = require("../lib/prisma");
 const { auth, requireRole } = require("../middleware/auth");
 
-router.use(auth, requireRole("ADMIN"));
+router.use(auth);
+router.use((req,res,next)=>req.path==="/my-payslips"?next():requireRole("ADMIN")(req,res,next));
 const org = (req) => req.user.orgId;
 const n = (v) => Number(v || 0);
 const money = (v) => Math.round((n(v) + Number.EPSILON) * 100) / 100;
