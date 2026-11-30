@@ -10,6 +10,9 @@ const STAGES = ["CV Submitted", "Screening", "Interview", "Offer", "Placed", "Re
 // Field catalog is explicit: only safe, useful business fields are exportable.
 // Raw file bytes, authentication secrets and password hashes are never report fields.
 const FIELD_CONFIG = {
+  organizations: { model:"organization", root:true, fields:{ id:"id",name:"name",gstin:"gstin",pan:"pan",address:"address",email:"email",phone:"phone",bank:"bank",accountNo:"accountNo",ifsc:"ifsc",sacCode:"sacCode",logoDataUrl:"logoDataUrl",invoiceAccentColor:"invoiceAccentColor",invoiceFontFamily:"invoiceFontFamily",invoiceShowLogo:"invoiceShowLogo",invoiceShowStamp:"invoiceShowStamp",invoiceFooterNote:"invoiceFooterNote",invoiceServiceDesc:"invoiceServiceDesc",createdAt:"createdAt" } },
+  users: { model:"user", include:{client:true}, fields:{ id:"id",role:"role",name:"name",email:"email",client:"client.name",clientId:"clientId",createdAt:"createdAt" } },
+  files: { model:"fileAsset", fields:{ id:"id",filename:"filename",mimeType:"mimeType",size:"size",createdAt:"createdAt" } },
   candidates: {
     model: "candidate", include: { client: true, job: true, recruiter: { select: { id: true, name: true, email: true } } },
     recruiter: true,
@@ -91,10 +94,17 @@ function valueAt(record, path) {
 }
 function fieldCatalog(role) {
   const kinds = role === "ADMIN" ? Object.keys(FIELD_CONFIG) : ["candidates","jobs"];
-  return Object.fromEntries(kinds.map(kind => [kind,Object.keys(FIELD_CONFIG[kind].fields)]));
+  return Object.fromEntries(kinds.map(kind => {
+    let fields = Object.keys(FIELD_CONFIG[kind].fields);
+    if (role === "RECRUITER") {
+      const hidden = kind === "candidates" ? ["client","clientId","recruiterId","cvFileId","videoFileId"] : ["client","clientId","assignedRecruiters"];
+      fields = fields.filter(field => !hidden.includes(field));
+    }
+    return [kind,fields];
+  }));
 }
 function scopedWhere(kind, req) {
-  const where = { orgId:req.user.orgId };
+  const where = kind === "organizations" ? { id:req.user.orgId } : { orgId:req.user.orgId };
   if (req.user.role === "RECRUITER") {
     if (kind === "candidates") where.recruiterId = req.user.id;
     if (kind === "jobs") where.assignedRecruiters = { has:req.user.id };
