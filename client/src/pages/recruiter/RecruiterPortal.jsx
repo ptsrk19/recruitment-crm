@@ -252,41 +252,48 @@ function RecruiterInterviews() {
 
 function RecruiterReports() {
   const toast = useToast();
-  const [catalog, setCatalog] = useState({});
-  const [kind, setKind] = useState("candidates");
-  const [fields, setFields] = useState([]);
-  const [status, setStatus] = useState("");
-  useEffect(() => { api.get("/reports/fields").then(r => setCatalog(r.data)).catch(e => toast(e.message, "error")); }, []);
-  const runCustom = async () => { if (!fields.length) return toast("Select at least one field", "error"); try { const r = await api.post("/reports/custom", { kind, fields, filters: { status } }); exportToCSV(r.data, "custom_" + kind + "_" + todayStr()); } catch(e) { toast(e.message, "error"); } };
-  const download = async (id) => {
-    try {
-      const res = await api.get(`/reports/${id}`);
-      exportToCSV(res.data, `report_${id}_${todayStr()}`);
-    } catch (e) {
-      toast(e.message, "error");
-    }
-  };
+  const [catalog,setCatalog] = useState({});
+  const [kind,setKind] = useState("candidates");
+  const [fields,setFields] = useState([]);
+  const [status,setStatus] = useState("");
+  const [templates,setTemplates] = useState([]);
+  const [templateName,setTemplateName] = useState("");
+  const [selectedTemplate,setSelectedTemplate] = useState("");
+  const [busy,setBusy] = useState(false);
+  const options = catalog[kind] || [];
+  const label = s => s.replace(/([A-Z])/g," $1").replace(/^./,x=>x.toUpperCase());
+  const loadTemplates = () => api.get("/reports/templates").then(r=>setTemplates(r.data)).catch(e=>toast(e.message,"error"));
+  useEffect(()=>{api.get("/reports/fields").then(r=>{setCatalog(r.data);if(!r.data.candidates)setKind(Object.keys(r.data)[0]||"candidates");}).catch(e=>toast(e.message,"error"));loadTemplates();},[]);
+  const toggle = f => setFields(old=>old.includes(f)?old.filter(x=>x!==f):[...old,f]);
+  const move = (from,to) => setFields(old=>{const next=[...old];const [item]=next.splice(from,1);next.splice(to,0,item);return next;});
+  const runCustom = async () => {if(!fields.length)return toast("Select at least one field","error");setBusy(true);try{const r=await api.post("/reports/custom",{kind,fields,filters:{status}});exportToCSV(r.data,"custom_"+kind+"_"+todayStr());toast("Report downloaded");}catch(e){toast(e.message,"error");}finally{setBusy(false);}};
+  const save = async () => {if(!templateName.trim()||!fields.length)return toast("Enter a template name and select fields","error");try{const p={name:templateName,kind,fields,filters:{status}};const r=selectedTemplate?await api.put("/reports/templates/"+selectedTemplate,p):await api.post("/reports/templates",p);setSelectedTemplate(r.data.id);setTemplateName(r.data.name);await loadTemplates();toast("Template saved");}catch(e){toast(e.message,"error");}};
+  const load = id => {const t=templates.find(x=>x.id===id);if(!t)return;setSelectedTemplate(id);setTemplateName(t.name);setKind(t.kind);setFields(t.fields||[]);setStatus(t.filters?.status||"");};
+  const duplicate = async () => {if(!selectedTemplate)return;try{const r=await api.post("/reports/templates",{name:templateName+" (copy)",kind,fields,filters:{status}});await loadTemplates();setSelectedTemplate(r.data.id);setTemplateName(r.data.name);toast("Template duplicated");}catch(e){toast(e.message,"error");}};
+  const remove = async () => {if(!selectedTemplate)return;try{await api.delete("/reports/templates/"+selectedTemplate);setTemplates(old=>old.filter(t=>t.id!==selectedTemplate));setSelectedTemplate("");setTemplateName("");toast("Template deleted");}catch(e){toast(e.message,"error");}};
+  const download = async id => {try{const res=await api.get("/reports/"+id);exportToCSV(res.data,"report_"+id+"_"+todayStr());}catch(e){toast(e.message,"error");}};
   return (
     <div>
-      <h2 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 18px" }}>Reports</h2>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        {[
-          { id: "candidates", label: "My Submissions" },
-          { id: "pipeline", label: "My Pipeline" },
-        ].map((r) => (
-          <div key={r.id} style={{ background: "#fff", border: "1.5px solid #FDE68A", borderRadius: 12, padding: 16, width: 240 }}>
-            <p style={{ margin: "0 0 10px", fontWeight: 700, fontSize: 13 }}>{r.label}</p>
-            <Btn small variant="secondary" onClick={() => download(r.id)}><Icon name="download" size={13} />Download CSV</Btn>
-          </div>
-        ))}
+      <h2 style={{fontSize:22,fontWeight:800,margin:"0 0 18px"}}>Reports</h2>
+      <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
+        {[{id:"candidates",label:"My Submissions"},{id:"pipeline",label:"My Pipeline"}].map(r=><div key={r.id} style={{background:"#fff",border:"1.5px solid #FDE68A",borderRadius:12,padding:16,width:240}}><p style={{margin:"0 0 10px",fontWeight:700,fontSize:13}}>{r.label}</p><Btn small variant="secondary" onClick={()=>download(r.id)}><Icon name="download" size={13}/>Download CSV</Btn></div>)}
       </div>
       <div style={{background:"#fff",border:"1px solid #FDE68A",borderRadius:12,padding:16,marginTop:18}}>
-        <h3 style={{fontSize:15,margin:"0 0 10px"}}>Custom Candidate Report</h3>
-        <p style={{fontSize:12,color:"#777"}}>Only your own candidate records and recruiter-approved fields are available. Billing data is not accessible.</p>
-        <label style={{fontSize:12}}>Candidate status </label>
-        <select value={status} onChange={e=>setStatus(e.target.value)} style={{padding:8,marginLeft:8}}><option value="">All statuses</option>{["CV Submitted","Screening","Interview","Offer","Placed","Rejected","Withdrawn"].map(x=><option key={x}>{x}</option>)}</select>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:8,margin:"12px 0"}}>{(catalog.candidates||[]).map(f=><label key={f} style={{fontSize:12}}><input type="checkbox" checked={fields.includes(f)} onChange={()=>setFields(old=>old.includes(f)?old.filter(x=>x!==f):[...old,f])}/> {f}</label>)}</div>
-        <Btn small onClick={runCustom}>Generate & Download CSV</Btn>
+        <h3 style={{fontSize:15,margin:"0 0 8px"}}>Custom Report Builder</h3>
+        <p style={{fontSize:12,color:"#777"}}>Choose fields from your own candidates or assigned jobs. Admin-only client billing and financial records are not available. Drag selected columns to set CSV order.</p>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
+          <select value={selectedTemplate} onChange={e=>load(e.target.value)} style={{padding:8}}><option value="">Load saved template…</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name} ({label(t.kind)})</option>)}</select>
+          <input value={templateName} onChange={e=>setTemplateName(e.target.value)} placeholder="Template name" style={{padding:8,minWidth:140}}/>
+          <Btn small onClick={save}>Save template</Btn><Btn small variant="secondary" onClick={duplicate} disabled={!selectedTemplate}>Duplicate</Btn><Btn small variant="secondary" onClick={remove} disabled={!selectedTemplate}>Delete</Btn>
+        </div>
+        <label style={{fontSize:12}}>Report type </label><select value={kind} onChange={e=>{setKind(e.target.value);setFields([]);setSelectedTemplate("");setTemplateName("");setStatus("");}} style={{padding:8,marginLeft:8}}>{Object.keys(catalog).map(k=><option key={k} value={k}>{label(k)}</option>)}</select>
+        <div style={{marginTop:12}}><label style={{fontSize:12}}>Status </label><select value={status} onChange={e=>setStatus(e.target.value)} style={{padding:8,marginLeft:8}}><option value="">All statuses</option>{(kind==="candidates"?["CV Submitted","Screening","Interview","Offer","Placed","Rejected","Withdrawn"]:["Open","On Hold","Closed"]).map(x=><option key={x}>{x}</option>)}</select></div>
+        <strong style={{fontSize:13,display:"block",marginTop:14}}>Available fields ({options.length})</strong>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,margin:"10px 0 16px"}}>{options.map(f=><label key={f} style={{fontSize:12,display:"flex",gap:6,alignItems:"center"}}><input type="checkbox" checked={fields.includes(f)} onChange={()=>toggle(f)}/>{label(f)}</label>)}</div>
+        <div style={{borderTop:"1px solid #eee",paddingTop:12,marginBottom:14}}><strong style={{fontSize:13}}>Selected columns — drag to rearrange ({fields.length})</strong>
+          <div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:10}}>{fields.map((f,i)=><div key={f} draggable onDragStart={e=>e.dataTransfer.setData("text/plain",String(i))} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=Number(e.dataTransfer.getData("text/plain"));if(Number.isInteger(from))move(from,i);}} style={{display:"flex",gap:7,alignItems:"center",padding:"7px 9px",border:"1px solid #ddd",borderRadius:8,fontSize:12,cursor:"grab"}}>☷ {i+1}. {label(f)}<button onClick={()=>toggle(f)} style={{border:0,background:"transparent",cursor:"pointer"}}>×</button></div>)}</div>
+        </div>
+        <Btn small onClick={runCustom} disabled={busy||!fields.length}>{busy?"Preparing…":"Generate & Download CSV"}</Btn>
       </div>
     </div>
   );
