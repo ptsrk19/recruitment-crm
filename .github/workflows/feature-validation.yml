@@ -38,6 +38,18 @@ jobs:
           DATABASE_URL: postgresql://test:test@localhost:5432/testdb
       - name: Generate Prisma schema SQL for isolated staging review
         run: npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > /tmp/staging-schema.sql
+      - name: Store generated baseline migration on feature branch
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p prisma/migrations/20261130200400_initial_staging_schema
+          cp /tmp/staging-schema.sql prisma/migrations/20261130200400_initial_staging_schema/migration.sql
+          git add prisma/migrations/20261130200400_initial_staging_schema/migration.sql
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Add generated Prisma baseline migration"
+            git push
+          fi
       - name: Upload generated staging schema SQL
         uses: actions/upload-artifact@v4
         with:
