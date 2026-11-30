@@ -62,7 +62,13 @@ router.post("/accounts", async (req,res) => {
 router.post("/banks", async (req,res) => {
   const b=req.body||{};
   if(!b.name||!b.bankName) return res.status(400).json({error:"Account name and bank name are required."});
-  const bank=await prisma.bankAccount.create({data:{orgId:org(req),name:String(b.name),bankName:String(b.bankName),accountNumberMasked:b.accountNumber?String(b.accountNumber).slice(-4).padStart(String(b.accountNumber).length,"•"):null,ifsc:b.ifsc||null,openingBalance:money(b.openingBalance)}});
+  const bank=await prisma.$transaction(async tx=>{
+    await ensureAccounts(tx,org(req));
+    const count=await tx.bankAccount.count({where:{orgId:org(req)}});
+    const code="10"+String(count+1).padStart(4,"0");
+    await tx.ledgerAccount.create({data:{orgId:org(req),code,name:"Bank - "+String(b.name),type:"ASSET"}});
+    return tx.bankAccount.create({data:{orgId:org(req),name:String(b.name),bankName:String(b.bankName),accountNumberMasked:b.accountNumber?String(b.accountNumber).slice(-4).padStart(String(b.accountNumber).length,"•"):null,ifsc:b.ifsc||null,openingBalance:money(b.openingBalance),ledgerAccountCode:code}});
+  });
   res.status(201).json(bank);
 });
 router.get("/banks/:id/transactions", async (req,res) => {
@@ -93,7 +99,9 @@ router.post("/partners", async (req,res) => {
       const count=await tx.accountingPartner.count({where:{orgId:org(req)}});
       const code="31"+String(count+1).padStart(4,"0");
       const account=await tx.ledgerAccount.create({data:{orgId:org(req),code,name:"Partner capital - "+String(b.name).trim(),type:"EQUITY"}});
-      return tx.accountingPartner.create({data:{orgId:org(req),name:String(b.name).trim(),pan:b.pan||null,email:b.email||null,accountCode:account.code}});
+      const drawingsCode="32"+String(count+1).padStart(4,"0");
+      await tx.ledgerAccount.create({data:{orgId:org(req),code:drawingsCode,name:"Partner drawings - "+String(b.name).trim(),type:"EQUITY"}});
+      return tx.accountingPartner.create({data:{orgId:org(req),name:String(b.name).trim(),pan:b.pan||null,email:b.email||null,accountCode:account.code,drawingsAccountCode:drawingsCode}});
     });
     res.status(201).json(created);
   } catch(e){res.status(409).json({error:"Could not add partner. Check for duplicate details."});}
@@ -135,8 +143,9 @@ router.post("/documents", async (req,res) => {
   try {
     const result=await prisma.$transaction(async tx=>{
       await ensureAccounts(tx,org(req));
-      const debitCode=type==="CAPITAL"?(paymentMode==="BANK"?"1010":"1000"):type==="DRAWING"?"3010":type==="LOAN"?(paymentMode==="BANK"?"1010":"1000"):type==="PAYROLL"?"5010":categoryCode;
-      const creditCode=type==="CAPITAL"?(partner?.accountCode||"3000"):type==="DRAWING"?(paymentMode==="BANK"?"1010":"1000"):type==="LOAN"?"2200":type==="PAYROLL"?"2000":(paymentMode==="BANK"?"1010":paymentMode==="CASH"?"1000":(supplier?.accountCode||"2000"));
+      const bankCode=bank?.ledgerAccountCode||"1010";
+      const debitCode=type==="CAPITAL"?bankCode:type==="DRAWING"?(partner?.drawingsAccountCode||"3010"):type==="LOAN"?(bankCode):type==="PAYROLL"?"5010":categoryCode;
+      const creditCode=type==="CAPITAL"?(partner?.accountCode||"3000"):type==="DRAWING"?bankCode:type==="LOAN"?"2200":type==="PAYROLL"?"2000":(paymentMode==="BANK"?bankCode:paymentMode==="CASH"?"1000":(supplier?.accountCode||"2000"));
       const debitForCapital=type==="CAPITAL"?taxable:taxable;
       const lines=[{code:debitCode,debit:debitForCapital,partyName:b.partyName},{code:"1200",debit:cgst},{code:"1210",debit:sgst},{code:"1220",debit:igst},{code:creditCode,credit:total,partyName:b.partyName}].filter(x=>x.debit||x.credit);
       const entry=await postJournal(tx,req,{date,description:b.description,sourceType:type,lines});
@@ -180,7 +189,7 @@ router.post("/payroll/:id/mark-paid", async (req,res) => {
   try {
     const result=await prisma.$transaction(async tx=>{
       await ensureAccounts(tx,org(req));
-      const entry=await postJournal(tx,req,{date:paidDate,description:"Salary paid "+slip.month,sourceType:"PAYROLL_PAYMENT",sourceId:slip.id,lines:[{code:"2000",debit:n(slip.netPay)},{code:"1010",credit:n(slip.netPay)}]});
+      const entry=await postJournal(tx,req,{date:paidDate,description:"Salary paid "+slip.month,sourceType:"PAYROLL_PAYMENT",sourceId:slip.id,lines:[{code:"2000",debit:n(slip.netPay)},{code:bank.ledgerAccountCode||"1010",credit:n(slip.netPay)}]});
       await tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:paidDate,description:"Salary payment "+slip.month,amount:-n(slip.netPay),source:"MANUAL",journalEntryId:entry.id}});
       return tx.salarySlip.update({where:{id:slip.id},data:{status:"PAID",paidDate,bankAccountId:bank.id}});
     });
