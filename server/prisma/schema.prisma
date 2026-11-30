@@ -117,6 +117,7 @@ model FileAsset {
   createdAt DateTime @default(now())
 
   clientMsa      Client?     @relation("ClientMsa")
+  jobJd          Job?        @relation("JobJd")
   candidateCv    Candidate?  @relation("CandidateCv")
   candidateVideo Candidate?  @relation("CandidateVideo")
 
@@ -146,6 +147,9 @@ model Job {
   postedByClient     Boolean  @default(false)
   assignedRecruiters String[] @default([])
   closureLog         Json     @default("[]")
+  jdFileId           String?  @unique
+  jdFile             FileAsset? @relation("JobJd", fields: [jdFileId], references: [id])
+  jdText             String?  @db.Text
   createdAt          String
 
   candidates  Candidate[]
@@ -172,6 +176,9 @@ model Candidate {
   role        String?
   status      String   @default("CV Submitted")
   aiScore     Int?
+  screeningScore Int?
+  screeningDetails Json?
+  cvText      String?  @db.Text
   tags        String[] @default([])
   notes       String?  @db.Text
   currentCtc  Float?
