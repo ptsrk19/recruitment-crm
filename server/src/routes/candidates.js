@@ -33,6 +33,9 @@ router.get("/", async (req, res) => {
 router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   const b = req.body || {};
   if (!b.name || !b.email) return res.status(400).json({ error: "Candidate name and email are required" });
+  if (b.status === "Offer" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc || b.expectedCtc) > 0) || !b.offerDoj)) {
+    return res.status(400).json({ error: "To save a candidate at Offer stage, select a client and job, and enter expected DOJ and expected/offered CTC." });
+  }
   if (b.status === "Placed" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc) > 0) || !b.confirmedDoj)) {
     return res.status(400).json({ error: "To add a candidate as Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
   }
@@ -90,6 +93,13 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   const existing = await loadScoped(req);
   if (!existing) return res.status(404).json({ error: "Candidate not found" });
   const b = req.body || {};
+  if (b.status === "Offer") {
+    const clientId = b.clientId !== undefined ? b.clientId : existing.clientId;
+    const jobId = b.jobId !== undefined ? b.jobId : existing.jobId;
+    const ctc = Number(b.offeredCtc ?? existing.offeredCtc ?? b.expectedCtc ?? existing.expectedCtc ?? 0);
+    const doj = b.offerDoj ?? existing.offerDoj;
+    if (!clientId || !jobId || !ctc || !doj) return res.status(400).json({ error: "To save a candidate at Offer stage, select a client and job, and enter expected DOJ and expected/offered CTC." });
+  }
   if (b.status === "Placed" && existing.status !== "Placed") {
     const clientId = b.clientId !== undefined ? b.clientId : existing.clientId;
     const jobId = b.jobId !== undefined ? b.jobId : existing.jobId;
