@@ -1,5 +1,5 @@
 name: Feature branch validation
-# Validate the current feature branch after every update.
+# Validate current branch accounting and client changes after each update.
 on:
   push:
     branches:
