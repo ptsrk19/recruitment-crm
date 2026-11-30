@@ -409,6 +409,7 @@ model BankAccount {
   accountNumberMasked String?
   ifsc String?
   openingBalance Decimal @default(0) @db.Decimal(14,2)
+  ledgerAccountCode String?
   isActive Boolean @default(true)
   createdAt DateTime @default(now())
   transactions BankTransaction[]
@@ -440,9 +441,11 @@ model AccountingPartner {
   pan String?
   email String?
   accountCode String?
+  drawingsAccountCode String?
   isActive Boolean @default(true)
   createdAt DateTime @default(now())
   @@unique([orgId, accountCode])
+  @@unique([orgId, drawingsAccountCode])
   @@index([orgId])
 }
 
