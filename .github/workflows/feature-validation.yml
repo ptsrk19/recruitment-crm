@@ -7,6 +7,8 @@ on:
   pull_request:
     branches:
       - main
+permissions:
+  contents: write
 jobs:
   server:
     runs-on: ubuntu-latest
@@ -21,6 +23,16 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm install --no-audit --no-fund
+      - name: Commit refreshed server lockfile on feature branch
+        if: github.event_name == 'push'
+        run: |
+          git add server/package-lock.json
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Update server dependency lockfile"
+            git push
+          fi
       - run: npx prisma validate
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/testdb
