@@ -31,7 +31,7 @@ router.get("/", async (req, res) => {
   const [candidates, jobs, invoices, clients, activities, interviews, placements] = await Promise.all([
     prisma.candidate.findMany({ where: candWhere }),
     prisma.job.findMany({ where: jobWhere }),
-    req.user.role === "RECRUITER" ? [] : prisma.invoice.findMany({ where: invWhere }),
+    req.user.role === "RECRUITER" ? [] : prisma.invoice.findMany({ where: invWhere, include: { payments: true } }),
     req.user.role === "ADMIN" ? prisma.client.findMany({ where: { orgId } }) : [],
     req.user.role === "ADMIN" ? prisma.activity.findMany({ where: { orgId }, orderBy: { date: "desc" }, take: 6 }) : [],
     prisma.interview.findMany({ where: req.user.role === "CLIENT" ? { orgId, clientId: req.user.clientId } : { orgId } }),
@@ -43,8 +43,10 @@ router.get("/", async (req, res) => {
   const overdueInv = invoices.filter((i) => i.status !== "Paid" && i.dueDate && i.dueDate < today);
   const dueInv = invoices.filter((i) => i.status !== "Paid" && i.dueDate && i.dueDate >= today);
   const unpaidInv = invoices.filter((i) => i.status !== "Paid");
-  const totalOutstanding = unpaidInv.reduce((s, i) => s + (i.totalAmount || 0), 0);
-  const totalCollected = invoices.filter((i) => i.status === "Paid").reduce((s, i) => s + (i.totalAmount || 0), 0);
+  const receivedFor = (i) => (i.payments || []).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const balanceFor = (i) => Math.max(0, Number(i.totalAmount || 0) - receivedFor(i));
+  const totalOutstanding = unpaidInv.reduce((s, i) => s + balanceFor(i), 0);
+  const totalCollected = invoices.reduce((s, i) => s + receivedFor(i), 0);
   const msaExpiring = clients.filter((c) => c.msaExpiry && daysBetween(today, c.msaExpiry) <= 60 && daysBetween(today, c.msaExpiry) >= 0);
   const ivToday = interviews.filter((i) => i.scheduledAt?.startsWith(today)).length;
   const ivMonth = interviews.filter((i) => i.scheduledAt?.startsWith(thisMonth)).length;
@@ -91,9 +93,9 @@ router.get("/", async (req, res) => {
     pipeline,
     overdueInvoices: overdueInv.length,
     dueInvoices: dueInv.length,
-    overdueInvoiceList: overdueInv,
-    dueInvoiceList: dueInv,
-    overdueAmount: overdueInv.reduce((s, i) => s + (i.totalAmount || 0), 0),
+    overdueInvoiceList: overdueInv.map(i => ({...i, receivedAmount: receivedFor(i), balanceAmount: balanceFor(i)})),
+    dueInvoiceList: dueInv.map(i => ({...i, receivedAmount: receivedFor(i), balanceAmount: balanceFor(i)})),
+    overdueAmount: overdueInv.reduce((s, i) => s + balanceFor(i), 0),
     unpaidInvoices: unpaidInv,
     totalOutstanding,
     totalCollected,
