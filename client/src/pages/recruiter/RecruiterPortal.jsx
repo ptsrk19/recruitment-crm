@@ -23,17 +23,17 @@ export default function RecruiterPortal() {
     <>
       <div style={{ padding: "20px 16px 12px" }}>
         <p style={{ margin: 0, color: "#fff", fontWeight: 800, fontSize: 13 }}>Recruiter Portal</p>
-        <p style={{ margin: 0, fontSize: 12, color: "#FCD34D" }}>Hi, {user?.name}</p>
+        <p style={{ margin: 0, fontSize: 12, color: "#C1CCD8" }}>Hi, {user?.name}</p>
       </div>
       <nav style={{ flex: 1, padding: "4px 10px" }}>
         {NAV.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.to === ""} onClick={() => setNavOpen(false)} style={({ isActive }) => ({ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 8, marginBottom: 2, textDecoration: "none", background: isActive ? "#F59E0B" : "transparent", color: isActive ? "#fff" : "#FCD34D", fontSize: 14, fontWeight: isActive ? 600 : 400 })}>
+          <NavLink key={item.to} to={item.to} end={item.to === ""} onClick={() => setNavOpen(false)} style={({ isActive }) => ({ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 8, marginBottom: 2, textDecoration: "none", background: isActive ? "#356A8A" : "transparent", color: isActive ? "#fff" : "#C1CCD8", fontSize: 14, fontWeight: isActive ? 600 : 400 })}>
             <Icon name={item.icon} size={17} />{item.label}
           </NavLink>
         ))}
       </nav>
-      <div style={{ padding: "12px 20px 20px", borderTop: "1px solid #92400E" }}>
-        <button onClick={logout} style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", color: "#FCD34D", cursor: "pointer", fontSize: 13, padding: 0 }}>
+      <div style={{ padding: "12px 20px 20px", borderTop: "1px solid #2B3D50" }}>
+        <button onClick={logout} style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", color: "#C1CCD8", cursor: "pointer", fontSize: 13, padding: 0 }}>
           <Icon name="logout" size={16} />Sign out
         </button>
       </div>
@@ -41,18 +41,18 @@ export default function RecruiterPortal() {
   );
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh", background: "#FFFBEB", fontFamily: "system-ui,sans-serif" }}>
-      <aside style={{ width: 220, background: "#78350F", flexShrink: 0, position: "sticky", top: 0, height: "100vh", display: "flex", flexDirection: "column" }} className="desktop-sidebar">
+    <div style={{ display: "flex", minHeight: "100vh", background: "#F5F7FA", fontFamily: "system-ui,sans-serif" }}>
+      <aside style={{ width: 220, background: "#172536", flexShrink: 0, position: "sticky", top: 0, height: "100vh", display: "flex", flexDirection: "column" }} className="desktop-sidebar">
         <SidebarContent />
       </aside>
       <div style={{ display: "none" }} className="mobile-topbar">
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, background: "#78350F", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", height: 56 }}>
+        <div style={{ position: "fixed", top: 0, left: 0, right: 0, background: "#172536", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", height: 56 }}>
           <span style={{ color: "#fff", fontWeight: 800, fontSize: 14 }}>Recruiter Portal</span>
           <button onClick={() => setNavOpen(!navOpen)} style={{ background: "none", border: "none", color: "#fff", cursor: "pointer", fontSize: 20 }}>☰</button>
         </div>
         {navOpen && (
           <div style={{ position: "fixed", inset: 0, zIndex: 199 }} onClick={() => setNavOpen(false)}>
-            <div style={{ position: "absolute", top: 56, left: 0, bottom: 0, width: 220, background: "#78350F", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ position: "absolute", top: 56, left: 0, bottom: 0, width: 220, background: "#172536", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
               <SidebarContent />
             </div>
           </div>
@@ -81,18 +81,18 @@ function RecruiterDashboard() {
     <div>
       <h2 style={{ fontSize: 24, fontWeight: 800, margin: "0 0 22px" }}>Dashboard</h2>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(140px,1fr))", gap: 10, marginBottom: 20 }}>
-        <Stat label="My Submissions" value={d.totalCandidates} color="#F59E0B" />
+        <Stat label="My Submissions" value={d.totalCandidates} color="#356A8A" />
         <Stat label="Placed" value={d.placedCandidates} color="#059669" />
         <Stat label="Today" value={d.todayCandidates} color="#8B5CF6" sub={d.today} />
         <Stat label="Interviews Today" value={d.interviewsToday} color="#6366F1" />
       </div>
-      <div style={{ background: "#fff", border: "1.5px solid #FDE68A", borderRadius: 12, padding: 20, maxWidth: 420 }}>
+      <div style={{ background: "#fff", border: "1.5px solid #E2E7ED", borderRadius: 12, padding: 20, maxWidth: 420 }}>
         <h3 style={{ fontSize: 15, fontWeight: 700, margin: "0 0 14px" }}>My Pipeline</h3>
         {d.pipeline.map(({ stage, count }) => (
           <div key={stage} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
             <span style={{ fontSize: 12, minWidth: 110, color: "#555" }}>{stage}</span>
             <div style={{ flex: 1, background: "#F5F5F5", borderRadius: 99, height: 8 }}>
-              <div style={{ width: `${Math.min(count * 22, 100)}%`, height: 8, borderRadius: 99, background: "#F59E0B" }} />
+              <div style={{ width: `${Math.min(count * 22, 100)}%`, height: 8, borderRadius: 99, background: "#356A8A" }} />
             </div>
             <span style={{ fontSize: 13, fontWeight: 700 }}>{count}</span>
           </div>
@@ -138,7 +138,7 @@ function RecruiterOpenings() {
           {jobs.map((j) => {
             const cl = clients.find((c) => c.id === j.clientId);
             return (
-              <div key={j.id} style={{ background: "#fff", border: "1.5px solid #FDE68A", borderRadius: 12, padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div key={j.id} style={{ background: "#fff", border: "1.5px solid #E2E7ED", borderRadius: 12, padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <p style={{ margin: "0 0 4px", fontWeight: 700 }}>{j.title}</p>
                   <p style={{ margin: 0, fontSize: 13, color: "#666" }}>{cl?.name} · {j.location} · {j.skills}</p>
@@ -193,7 +193,7 @@ function RecruiterSubmissions() {
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {candidates.map((c) => (
-            <div key={c.id} style={{ background: "#fff", border: "1.5px solid #FDE68A", borderRadius: 12, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}>
+            <div key={c.id} style={{ background: "#fff", border: "1.5px solid #E2E7ED", borderRadius: 12, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}>
               <Avatar name={c.name} />
               <div style={{ flex: 1 }}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
@@ -235,7 +235,7 @@ function RecruiterInterviews() {
           {interviews.map((iv) => {
             const cand = candidates.find((c) => c.id === iv.candidateId);
             return (
-              <div key={iv.id} style={{ background: "#fff", border: "1.5px solid #FDE68A", borderRadius: 12, padding: "14px 18px" }}>
+              <div key={iv.id} style={{ background: "#fff", border: "1.5px solid #E2E7ED", borderRadius: 12, padding: "14px 18px" }}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
                   <span style={{ fontWeight: 700 }}>{cand?.name}</span>
                   <Badge text={iv.status} />
@@ -276,9 +276,9 @@ function RecruiterReports() {
     <div>
       <h2 style={{fontSize:22,fontWeight:800,margin:"0 0 18px"}}>Reports</h2>
       <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
-        {[{id:"candidates",label:"My Submissions"},{id:"pipeline",label:"My Pipeline"}].map(r=><div key={r.id} style={{background:"#fff",border:"1.5px solid #FDE68A",borderRadius:12,padding:16,width:240}}><p style={{margin:"0 0 10px",fontWeight:700,fontSize:13}}>{r.label}</p><Btn small variant="secondary" onClick={()=>download(r.id)}><Icon name="download" size={13}/>Download CSV</Btn></div>)}
+        {[{id:"candidates",label:"My Submissions"},{id:"pipeline",label:"My Pipeline"}].map(r=><div key={r.id} style={{background:"#fff",border:"1.5px solid #E2E7ED",borderRadius:12,padding:16,width:240}}><p style={{margin:"0 0 10px",fontWeight:700,fontSize:13}}>{r.label}</p><Btn small variant="secondary" onClick={()=>download(r.id)}><Icon name="download" size={13}/>Download CSV</Btn></div>)}
       </div>
-      <div style={{background:"#fff",border:"1px solid #FDE68A",borderRadius:12,padding:16,marginTop:18}}>
+      <div style={{background:"#fff",border:"1px solid #E2E7ED",borderRadius:12,padding:16,marginTop:18}}>
         <h3 style={{fontSize:15,margin:"0 0 8px"}}>Custom Report Builder</h3>
         <p style={{fontSize:12,color:"#777"}}>Choose fields from your own candidates or assigned jobs. Admin-only client billing and financial records are not available. Drag selected columns to set CSV order.</p>
         <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
