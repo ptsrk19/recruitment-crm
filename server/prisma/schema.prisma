@@ -43,6 +43,7 @@ model Organization {
   candidates Candidate[]
   placements Placement[]
   invoices   Invoice[]
+  payments   InvoicePayment[]
   interviews Interview[]
   activities Activity[]
   files      FileAsset[]
@@ -255,7 +256,25 @@ model Invoice {
   clientGstin    String?
 
   @@index([orgId])
+  payments InvoicePayment[]
+
   @@index([clientId])
+}
+
+model InvoicePayment {
+  id            String   @id @default(cuid())
+  orgId         String
+  invoiceId     String
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount        Float
+  paymentDate   String
+  referenceNo   String
+  notes         String?  @db.Text
+  createdById   String
+  createdAt     DateTime @default(now())
+
+  @@index([orgId])
+  @@index([invoiceId])
 }
 
 model Interview {
