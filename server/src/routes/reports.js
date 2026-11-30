@@ -47,7 +47,7 @@ router.post("/custom", async (req, res) => {
     confirmedDoj: c => c.confirmedDoj || "", title: c => c.title, openPositions: c => c.openPositions,
     closedPositions: c => c.closedPositions, location: c => c.location || "", workMode: c => c.workMode || "",
     experienceMin: c => c.experienceMin, experienceMax: c => c.experienceMax, createdAt: c => c.createdAt,
-    invoiceNo: i => i.invoiceNo, candidate: i => i.candidate?.name || "", issuedAt: i => i.issuedAt,
+    invoiceNo: i => i.invoiceNo, client: i => i.client?.name || "", candidate: i => i.candidate?.name || "", issuedAt: i => i.issuedAt,
     dueDate: i => i.dueDate, totalAmount: i => i.totalAmount, paidAmount: i => i.payments.reduce((a,p)=>a+p.amount,0),
     outstandingAmount: i => Math.max(0,i.totalAmount-i.payments.reduce((a,p)=>a+p.amount,0)),
   };
