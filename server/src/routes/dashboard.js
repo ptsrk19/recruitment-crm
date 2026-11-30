@@ -41,6 +41,7 @@ router.get("/", async (req, res) => {
   const pipeline = STAGES.map((s) => ({ stage: s, count: candidates.filter((c) => c.status === s).length }));
   const todayCands = candidates.filter((c) => c.createdAt === today);
   const overdueInv = invoices.filter((i) => i.status !== "Paid" && i.dueDate && i.dueDate < today);
+  const dueInv = invoices.filter((i) => i.status !== "Paid" && i.dueDate && i.dueDate >= today);
   const unpaidInv = invoices.filter((i) => i.status !== "Paid");
   const totalOutstanding = unpaidInv.reduce((s, i) => s + (i.totalAmount || 0), 0);
   const totalCollected = invoices.filter((i) => i.status === "Paid").reduce((s, i) => s + (i.totalAmount || 0), 0);
@@ -89,6 +90,9 @@ router.get("/", async (req, res) => {
     todayCandidates: todayCands.length,
     pipeline,
     overdueInvoices: overdueInv.length,
+    dueInvoices: dueInv.length,
+    overdueInvoiceList: overdueInv,
+    dueInvoiceList: dueInv,
     overdueAmount: overdueInv.reduce((s, i) => s + (i.totalAmount || 0), 0),
     unpaidInvoices: unpaidInv,
     totalOutstanding,
