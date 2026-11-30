@@ -11,6 +11,7 @@ import AdminPlacements from "./AdminPlacements";
 import AdminRecruiters from "./AdminRecruiters";
 import AdminSettings from "./AdminSettings";
 import AdminReports from "./AdminReports";
+import AdminAccounting from "./AdminAccounting";
 
 const NAV = [
   { to: "", label: "Dashboard", icon: "dashboard" },
@@ -21,6 +22,7 @@ const NAV = [
   { to: "placements", label: "Placements & Invoices", icon: "invoices" },
   { to: "recruiters", label: "Recruiters", icon: "recruiter" },
   { to: "reports", label: "Custom Reports", icon: "download" },
+  { to: "accounting", label: "Accounting", icon: "invoices" },
   { to: "settings", label: "Settings", icon: "settings" },
 ];
 
@@ -85,6 +87,7 @@ export default function AdminShell() {
           <Route path="placements" element={<AdminPlacements />} />
           <Route path="recruiters" element={<AdminRecruiters />} />
           <Route path="reports" element={<AdminReports />} />
+          <Route path="accounting/*" element={<AdminAccounting />} />
           <Route path="settings" element={<AdminSettings />} />
         </Routes>
       </main>
