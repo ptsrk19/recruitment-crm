@@ -17,6 +17,10 @@ router.put("/", requireRole("ADMIN"), async (req, res) => {
     data: {
       name: b.name,
       gstin: b.gstin || null,
+      gstStateCode: b.gstStateCode || null,
+      gstStateName: b.gstStateName || null,
+      gstRegistrationType: "REGULAR",
+      financialYearStartMonth: Number(b.financialYearStartMonth) || 4,
       pan: b.pan || null,
       address: b.address || null,
       email: b.email || null,
