@@ -320,6 +320,7 @@ model ReportTemplate {
   id        String   @id @default(cuid())
   orgId     String
   userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name      String
   kind      String
   fields    Json
