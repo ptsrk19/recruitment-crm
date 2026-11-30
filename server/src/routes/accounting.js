@@ -182,6 +182,8 @@ router.post("/payroll", async (req,res) => {
   if(!/^\d{4}-\d{2}$/.test(month)||!userId) return res.status(400).json({error:"Select a recruiter and salary month."});
   const employee=await prisma.user.findFirst({where:{id:userId,orgId:org(req),role:"RECRUITER"}});
   if(!employee) return res.status(404).json({error:"Recruiter not found in this organisation."});
+  const existingSlip=await prisma.salarySlip.findFirst({where:{orgId:org(req),userId,month}});
+  if(existingSlip) return res.status(409).json({error:"A salary slip already exists for this recruiter and month. Avoid creating a duplicate payroll journal."});
   const basic=money(b.basic), allowances=money(b.allowances), deductions=money(b.deductions), net=money(basic+allowances-deductions);
   if(net<=0) return res.status(400).json({error:"Net salary must be positive."});
   try {
