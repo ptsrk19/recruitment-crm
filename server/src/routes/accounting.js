@@ -1,4 +1,5 @@
 const router = require("express").Router();
+const { todayStr } = require("../lib/dates");
 const prisma = require("../lib/prisma");
 const { auth, requireRole } = require("../middleware/auth");
 
@@ -72,7 +73,7 @@ router.post("/banks", async (req,res) => {
     if(opening<0) throw new Error("Opening balance cannot be negative. Record an overdraft as a separate loan/liability.");
     const bankRecord=await tx.bankAccount.create({data:{orgId:org(req),name:String(b.name),bankName:String(b.bankName),accountNumberMasked:b.accountNumber?String(b.accountNumber).slice(-4).padStart(String(b.accountNumber).length,"•"):null,ifsc:b.ifsc||null,openingBalance:opening,ledgerAccountCode:code}});
     if(opening>0){
-      const entry=await postJournal(tx,req,{date:new Date().toISOString().slice(0,10),description:"Opening balance - "+String(b.name),sourceType:"OPENING_BALANCE",sourceId:bankRecord.id,lines:[{code,debit:opening},{code:"3990",credit:opening}]});
+      const entry=await postJournal(tx,req,{date:todayStr(),description:"Opening balance - "+String(b.name),sourceType:"OPENING_BALANCE",sourceId:bankRecord.id,lines:[{code,debit:opening},{code:"3990",credit:opening}]});
     }
     return bankRecord;
   });
