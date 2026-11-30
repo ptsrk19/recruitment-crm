@@ -87,11 +87,29 @@ router.post("/banks/:id/reconcile", async (req,res) => {
 });
 router.post("/partners", async (req,res) => {
   const b=req.body||{}; if(!String(b.name||"").trim()) return res.status(400).json({error:"Partner name is required"});
-  res.status(201).json(await prisma.accountingPartner.create({data:{orgId:org(req),name:String(b.name).trim(),pan:b.pan||null,email:b.email||null}}));
+  try {
+    const created=await prisma.$transaction(async tx=>{
+      await ensureAccounts(tx,org(req));
+      const count=await tx.accountingPartner.count({where:{orgId:org(req)}});
+      const code="31"+String(count+1).padStart(4,"0");
+      const account=await tx.ledgerAccount.create({data:{orgId:org(req),code,name:"Partner capital - "+String(b.name).trim(),type:"EQUITY"}});
+      return tx.accountingPartner.create({data:{orgId:org(req),name:String(b.name).trim(),pan:b.pan||null,email:b.email||null,accountCode:account.code}});
+    });
+    res.status(201).json(created);
+  } catch(e){res.status(409).json({error:"Could not add partner. Check for duplicate details."});}
 });
 router.post("/suppliers", async (req,res) => {
   const b=req.body||{}; if(!String(b.name||"").trim()) return res.status(400).json({error:"Supplier name is required"});
-  res.status(201).json(await prisma.accountingSupplier.create({data:{orgId:org(req),name:String(b.name).trim(),gstin:b.gstin||null,stateCode:b.stateCode||null,address:b.address||null}}));
+  try {
+    const created=await prisma.$transaction(async tx=>{
+      await ensureAccounts(tx,org(req));
+      const count=await tx.accountingSupplier.count({where:{orgId:org(req)}});
+      const code="21"+String(count+1).padStart(4,"0");
+      const account=await tx.ledgerAccount.create({data:{orgId:org(req),code,name:"Supplier - "+String(b.name).trim(),type:"LIABILITY"}});
+      return tx.accountingSupplier.create({data:{orgId:org(req),name:String(b.name).trim(),gstin:b.gstin||null,stateCode:b.stateCode||null,address:b.address||null,accountCode:account.code}});
+    });
+    res.status(201).json(created);
+  } catch(e){res.status(409).json({error:"Could not add supplier."});}
 });
 
 // General-purpose posting: EXPENSE, PURCHASE, CAPITAL, LOAN, PAYROLL.
@@ -107,16 +125,23 @@ router.post("/documents", async (req,res) => {
   const paymentMode=b.paymentMode||"CREDIT", paid=paymentMode==="CREDIT"?0:total;
   const bank=paymentMode==="BANK"&&b.bankAccountId?await prisma.bankAccount.findFirst({where:{id:b.bankAccountId,orgId:org(req)}}):null;
   if(paymentMode==="BANK"&&!bank) return res.status(400).json({error:"Select a valid bank account."});
+  const partner=type==="CAPITAL"||type==="DRAWING"?await prisma.accountingPartner.findFirst({where:{orgId:org(req),name:String(b.partyName||"")}}):null;
+  const supplier=type==="PURCHASE"?await prisma.accountingSupplier.findFirst({where:{orgId:org(req),name:String(b.partyName||"")}}):null;
+  if((type==="CAPITAL"||type==="DRAWING")&&!partner) return res.status(400).json({error:"Select an existing partner name in the party field."});
+  if(type==="PURCHASE"&&!supplier) return res.status(400).json({error:"Add/select an existing supplier name in the party field."});
+  if(type==="LOAN"&&paymentMode==="CREDIT") return res.status(400).json({error:"For a loan received, choose Bank or Cash as the receipt mode."});
+  if(type==="CAPITAL"&&paymentMode==="CREDIT") return res.status(400).json({error:"Partner capital introduced must be received into bank or cash."});
   const categoryCode=type==="PAYROLL"?"5010":type==="PURCHASE"?"5030":type==="CAPITAL"?"3000":type==="DRAWING"?"3010":type==="LOAN"?"2200":String(b.expenseAccountCode||"5000");
   try {
     const result=await prisma.$transaction(async tx=>{
       await ensureAccounts(tx,org(req));
-      const debitCode=type==="CAPITAL"?"1010":type==="DRAWING"?"3010":type==="LOAN"?"1010":type==="PAYROLL"?"5010":categoryCode;
-      const creditCode=type==="CAPITAL"?"3000":type==="DRAWING"?"1010":type==="LOAN"?"2200":type==="PAYROLL"?"1010":(paymentMode==="BANK"?"1010":paymentMode==="CASH"?"1000":"2000");
-      const lines=[{code:debitCode,debit:taxable,partyName:b.partyName},{code:"1200",debit:cgst},{code:"1210",debit:sgst},{code:"1220",debit:igst},{code:creditCode,credit:total,partyName:b.partyName}].filter(x=>x.debit||x.credit);
+      const debitCode=type==="CAPITAL"?(partner?.accountCode||"3000"):type==="DRAWING"?"3010":type==="LOAN"?"1010":type==="PAYROLL"?"5010":categoryCode;
+      const creditCode=type==="CAPITAL"?(paymentMode==="BANK"?"1010":"1000"):type==="DRAWING"?(paymentMode==="BANK"?"1010":"1000"):type==="LOAN"?"2200":type==="PAYROLL"?"2000":(paymentMode==="BANK"?"1010":paymentMode==="CASH"?"1000":(supplier?.accountCode||"2000"));
+      const debitForCapital=type==="CAPITAL"?taxable:taxable;
+      const lines=[{code:debitCode,debit:debitForCapital,partyName:b.partyName},{code:"1200",debit:cgst},{code:"1210",debit:sgst},{code:"1220",debit:igst},{code:creditCode,credit:total,partyName:b.partyName}].filter(x=>x.debit||x.credit);
       const entry=await postJournal(tx,req,{date,description:b.description,sourceType:type,lines});
-      const doc=await tx.accountingDocument.create({data:{orgId:org(req),docType:type,docNo:String(b.docNo||type+"-"+Date.now()),docDate:date,partyName:b.partyName||null,description:b.description,taxableAmount:taxable,cgst,sgst,igst,totalAmount:total,paidAmount:paid,paymentMode,bankAccountId:bank?.id||null,expenseAccountId:null,journalEntryId:entry.id,metadata:b.metadata||{},createdById:req.user.id}});
-      if(bank&&paid) await tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:date,description:b.description,amount:-total,source:"MANUAL",journalEntryId:entry.id}});
+      const doc=await tx.accountingDocument.create({data:{orgId:org(req),docType:type,docNo:String(b.docNo||type+"-"+Date.now()),docDate:date,partyName:b.partyName||null,description:b.description,taxableAmount:taxable,cgst,sgst,igst,totalAmount:total,paidAmount:paid,paymentMode,bankAccountId:bank?.id||null,expenseAccountId:null,journalEntryId:entry.id,metadata:b.metadata||{},supplierId:supplier?.id||null,createdById:req.user.id}});
+      if(bank&&paid) await tx.bankTransaction.create({data:{orgId:org(req),bankAccountId:bank.id,txnDate:date,description:b.description,amount:(type==="CAPITAL"||type==="LOAN")?total:-total,source:"MANUAL",journalEntryId:entry.id}});
       return {doc,entry};
     });
     res.status(201).json(result);
