@@ -48,6 +48,7 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
   const existing = await prisma.invoice.findFirst({ where: { id: req.params.id, orgId: req.user.orgId } });
   if (!existing) return res.status(404).json({ error: "Invoice not found" });
   const b = req.body || {};
+  if(existing.published && ["ctc","billingType","billingRate","issuedAt","clientGstin"].some(k=>b[k]!==undefined)) return res.status(409).json({error:"Published invoice financial details are locked because they have already been posted to the accounting ledger. Use a credit note/adjustment workflow."});
   if (b.invoiceNo !== undefined && !String(b.invoiceNo).trim()) return res.status(400).json({ error: "Invoice number cannot be empty." });
   if (b.issuedAt !== undefined && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(b.issuedAt))) return res.status(400).json({ error: "Enter a valid invoice date." });
 
@@ -162,6 +163,7 @@ router.post("/:id/publish", requireRole("ADMIN"), async (req, res) => {
 router.delete("/:id", requireRole("ADMIN"), async (req, res) => {
   const existing = await prisma.invoice.findFirst({ where: { id: req.params.id, orgId: req.user.orgId } });
   if (!existing) return res.status(404).json({ error: "Invoice not found" });
+  if(existing.published) return res.status(409).json({error:"Published invoices cannot be deleted. Record a credit note or reversal instead."});
   await prisma.invoice.delete({ where: { id: existing.id } });
   await prisma.placement.update({ where: { id: existing.placementId }, data: { invoiceStatus: "Draft" } }).catch(() => {});
   res.json({ ok: true });
