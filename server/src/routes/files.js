@@ -16,7 +16,8 @@ router.get("/:id", async (req, res) => {
     if (req.user.role === "RECRUITER") candWhere.recruiterId = req.user.id;
     const viaCandidate = await prisma.candidate.findFirst({ where: candWhere });
     const viaClient = req.user.role === "CLIENT" ? await prisma.client.findFirst({ where: { id: req.user.clientId, msaFileId: file.id } }) : null;
-    if (!viaCandidate && !viaClient) return res.status(403).json({ error: "Not permitted" });
+    const viaAssignedJob = req.user.role === "RECRUITER" ? await prisma.job.findFirst({ where: { orgId: req.user.orgId, jdFileId: file.id, assignedRecruiters: { has: req.user.id } } }) : null;
+    if (!viaCandidate && !viaClient && !viaAssignedJob) return res.status(403).json({ error: "Not permitted" });
   }
 
   res.setHeader("Content-Type", file.mimeType || "application/octet-stream");
