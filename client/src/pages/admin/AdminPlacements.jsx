@@ -169,6 +169,8 @@ export default function AdminPlacements() {
       {invModal && (
         <Modal title={`Edit Invoice ${invForm.invoiceNo}`} onClose={() => setInvModal(null)}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <Field label="Invoice Number"><Input value={invForm.invoiceNo || ""} onChange={(e) => setInvForm({ ...invForm, invoiceNo: e.target.value })} /></Field>
+            <Field label="Invoice Date"><Input type="date" value={invForm.issuedAt || ""} onChange={(e) => setInvForm({ ...invForm, issuedAt: e.target.value })} /></Field>
             <Field label="CTC (₹)"><Input type="number" value={invForm.ctc || ""} onChange={(e) => setInvForm({ ...invForm, ctc: e.target.value })} /></Field>
             <Field label="Billing Type">
               <Sel value={invForm.billingType || "PERCENTAGE"} onChange={(e) => setInvForm({ ...invForm, billingType: e.target.value })}>
