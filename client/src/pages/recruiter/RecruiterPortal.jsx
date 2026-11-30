@@ -210,6 +210,8 @@ function RecruiterSubmissions() {
                   </label>
                 )}
               </div>
+              {c.screeningScore != null && <span title={`Matched: ${(c.screeningDetails?.matched||[]).join(", ")} | Missing: ${(c.screeningDetails?.missing||[]).join(", ")}`} style={{fontSize:11,color:"#356A8A",background:"#EAF1F6",padding:"3px 8px",borderRadius:6}}>JD match {c.screeningScore}%</span>}
+              {c.cvFile && c.jobId && <Btn small variant="secondary" onClick={async()=>{try{await api.post(`/candidates/${c.id}/screen`);toast("CV screening completed");load();}catch(e){toast(e.message,"error");}}}>Screen CV</Btn>}
               <ScorePill score={c.aiScore} />
             </div>
           ))}
