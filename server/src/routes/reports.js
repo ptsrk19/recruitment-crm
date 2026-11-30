@@ -98,9 +98,9 @@ router.get("/:type", async (req, res) => {
   }
 
   if (type === "invoices") {
-    const invoices = await prisma.invoice.findMany({ where: { orgId }, include: { client: true, candidate: true } });
-    const hdr = ["Invoice No", "Client", "Candidate", "Issue Date", "Due Date", "CTC", "Billing Type", "Rate/Amount", "Fee", "SGST", "CGST", "IGST", "Total", "Status", "Days Outstanding"];
-    const rows = invoices.map((inv) => [inv.invoiceNo, inv.client?.name || "", inv.candidate?.name || "", inv.issuedAt, inv.dueDate, inv.ctc, inv.billingType === "FLAT" ? "Flat Fee (₹)" : "Percentage (%)", inv.billingRate, inv.feeAmount, inv.sgst, inv.cgst, inv.igst, inv.totalAmount, inv.status, inv.issuedAt ? daysBetween(inv.issuedAt, todayStr()) : 0]);
+    const invoices = await prisma.invoice.findMany({ where: { orgId }, include: { client: true, candidate: true, payments: true } });
+    const hdr = ["Invoice No", "Client", "Candidate", "Issue Date", "Due Date", "CTC", "Billing Type", "Rate/Amount", "Fee", "SGST", "CGST", "IGST", "Total", "Received", "Balance", "Status", "Days Outstanding"];
+    const rows = invoices.map((inv) => [inv.invoiceNo, inv.client?.name || "", inv.candidate?.name || "", inv.issuedAt, inv.dueDate, inv.ctc, inv.billingType === "FLAT" ? "Flat Fee (₹)" : "Percentage (%)", inv.billingRate, inv.feeAmount, inv.sgst, inv.cgst, inv.igst, inv.totalAmount, inv.payments.reduce((sum,p)=>sum+p.amount,0), Math.max(0,inv.totalAmount-inv.payments.reduce((sum,p)=>sum+p.amount,0)), inv.status, inv.issuedAt ? daysBetween(inv.issuedAt, todayStr()) : 0]);
     return res.json([hdr, ...rows]);
   }
 
@@ -142,12 +142,12 @@ router.get("/:type", async (req, res) => {
   }
 
   if (type === "ageing") {
-    const invoices = await prisma.invoice.findMany({ where: { orgId, status: { not: "Paid" } }, include: { client: true } });
-    const hdr = ["Invoice No", "Client", "Amount", "Issue Date", "Due Date", "Days Outstanding", "Bucket", "Status"];
+    const invoices = await prisma.invoice.findMany({ where: { orgId, status: { not: "Paid" } }, include: { client: true, payments: true } });
+    const hdr = ["Invoice No", "Client", "Invoice Total", "Received", "Balance", "Issue Date", "Due Date", "Days Overdue", "Bucket", "Status"];
     const rows = invoices.map((inv) => {
-      const days = inv.issuedAt ? daysBetween(inv.issuedAt, todayStr()) : 0;
+      const days = inv.dueDate ? Math.max(0, daysBetween(inv.dueDate, todayStr())) : 0;
       const bucket = days <= 30 ? "0-30 days" : days <= 60 ? "31-60 days" : days <= 90 ? "61-90 days" : "90+ days";
-      return [inv.invoiceNo, inv.client?.name || "", inv.totalAmount, inv.issuedAt, inv.dueDate, days, bucket, inv.status];
+      const received = inv.payments.reduce((sum,p)=>sum+p.amount,0); return [inv.invoiceNo, inv.client?.name || "", inv.totalAmount, received, Math.max(0,inv.totalAmount-received), inv.issuedAt, inv.dueDate, days, bucket, inv.status];
     });
     return res.json([hdr, ...rows]);
   }
