@@ -28,6 +28,8 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
   const existing = await prisma.invoice.findFirst({ where: { id: req.params.id, orgId: req.user.orgId } });
   if (!existing) return res.status(404).json({ error: "Invoice not found" });
   const b = req.body || {};
+  if (b.invoiceNo !== undefined && !String(b.invoiceNo).trim()) return res.status(400).json({ error: "Invoice number cannot be empty." });
+  if (b.issuedAt !== undefined && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(b.issuedAt))) return res.status(400).json({ error: "Enter a valid invoice date." });
 
   // Recompute GST server-side whenever ctc/billingRate/status change, using the
   // same state-aware logic as generation — never trust a client-supplied total.
@@ -52,6 +54,8 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
       cgst: gst.cgst,
       igst: gst.igst,
       totalAmount: gst.totalAmount,
+      invoiceNo: b.invoiceNo !== undefined ? String(b.invoiceNo).trim() : existing.invoiceNo,
+      issuedAt: b.issuedAt !== undefined ? String(b.issuedAt) : existing.issuedAt,
       status: b.status ?? existing.status,
       dueDate: b.dueDate ?? existing.dueDate,
       notes: b.notes ?? existing.notes,
