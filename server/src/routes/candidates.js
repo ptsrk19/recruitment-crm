@@ -33,6 +33,9 @@ router.get("/", async (req, res) => {
 router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   const b = req.body || {};
   if (!b.name || !b.email) return res.status(400).json({ error: "Candidate name and email are required" });
+  if (b.status === "Placed" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc || b.expectedCtc) > 0) || !(b.confirmedDoj || b.offerDoj))) {
+    return res.status(400).json({ error: "To add a candidate as Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
+  }
   const recruiterId = req.user.role === "RECRUITER" ? req.user.id : b.recruiterId || null;
   const c = await prisma.candidate.create({
     data: {
@@ -63,6 +66,15 @@ router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   await prisma.activity.create({
     data: { orgId: req.user.orgId, type: "CV Submitted", candidateId: c.id, jobId: c.jobId, date: c.createdAt, note: `${c.name} submitted`, byRecruiter: req.user.role === "RECRUITER" },
   });
+  if (c.status === "Placed") {
+    const client = await prisma.client.findFirst({ where: { id: c.clientId, orgId: req.user.orgId } });
+    const ctc = Number(c.offeredCtc || c.expectedCtc);
+    const doj = c.confirmedDoj || c.offerDoj;
+    const { fee, billingType, billingRate } = computeFee(client, ctc);
+    const billRaiseDate = client.invoiceTrigger === "DAYS_AFTER_JOINING"
+      ? addDays(doj, Math.max(0, Number(client.invoiceTriggerDays) || 0)) : doj;
+    await prisma.placement.create({ data: { orgId: req.user.orgId, candidateId: c.id, jobId: c.jobId, clientId: c.clientId, ctc, billingType, billingRate, fee, startDate: doj, billRaiseDate, placedAt: todayStr() } });
+  }
   res.status(201).json(c);
 });
 
@@ -74,6 +86,13 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   const existing = await loadScoped(req);
   if (!existing) return res.status(404).json({ error: "Candidate not found" });
   const b = req.body || {};
+  if (b.status === "Placed" && existing.status !== "Placed") {
+    const clientId = b.clientId !== undefined ? b.clientId : existing.clientId;
+    const jobId = b.jobId !== undefined ? b.jobId : existing.jobId;
+    const ctc = Number(b.offeredCtc ?? existing.offeredCtc ?? b.expectedCtc ?? existing.expectedCtc ?? 0);
+    const doj = b.confirmedDoj ?? existing.confirmedDoj ?? b.offerDoj ?? existing.offerDoj;
+    if (!clientId || !jobId || !ctc || !doj) return res.status(400).json({ error: "To mark a candidate Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
+  }
   const c = await prisma.candidate.update({
     where: { id: existing.id },
     data: {
@@ -105,9 +124,6 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
     const jobId = candidate.jobId;
     const ctc = Number(candidate.offeredCtc || candidate.expectedCtc || 0);
     const doj = candidate.confirmedDoj || candidate.offerDoj;
-    if (!clientId || !jobId || !ctc || !doj) {
-      return res.status(400).json({ error: "To mark a candidate Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
-    }
     const prior = await prisma.placement.findFirst({ where: { orgId: req.user.orgId, candidateId: c.id } });
     if (!prior) {
       const client = await prisma.client.findFirst({ where: { id: clientId, orgId: req.user.orgId } });
