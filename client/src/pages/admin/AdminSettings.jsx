@@ -5,6 +5,10 @@ import { exportToCSV, todayStr, fmtDate } from "../../utils/format";
 import { Btn, Field, Input, Textarea } from "../../components/ui";
 import Icon from "../../components/Icon";
 
+const GST_STATES = [
+  ["01","Jammu and Kashmir"],["02","Himachal Pradesh"],["03","Punjab"],["04","Chandigarh"],["05","Uttarakhand"],["06","Haryana"],["07","Delhi"],["08","Rajasthan"],["09","Uttar Pradesh"],["10","Bihar"],["11","Sikkim"],["12","Arunachal Pradesh"],["13","Nagaland"],["14","Manipur"],["15","Mizoram"],["16","Tripura"],["17","Meghalaya"],["18","Assam"],["19","West Bengal"],["20","Jharkhand"],["21","Odisha"],["22","Chhattisgarh"],["23","Madhya Pradesh"],["24","Gujarat"],["26","Dadra and Nagar Haveli and Daman and Diu"],["27","Maharashtra"],["28","Andhra Pradesh (旧)"],["29","Karnataka"],["30","Goa"],["31","Lakshadweep"],["32","Kerala"],["33","Tamil Nadu"],["34","Puducherry"],["35","Andaman and Nicobar Islands"],["36","Telangana"],["37","Andhra Pradesh"],["38","Ladakh"]
+];
+
 const REPORT_LIST = [
   { id: "candidates", label: "Candidate Submissions", desc: "All candidates with status, AI score, CV details" },
   { id: "placements", label: "Placements & Fees", desc: "All placements with CTC, billing rate & invoice totals" },
@@ -85,8 +89,10 @@ function OrgSettingsSection() {
       <div style={{ background: "#fff", border: "1.5px solid #F0F0F0", borderRadius: 12, padding: 20, maxWidth: 640 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <Field label="Organization Name"><Input value={org.name || ""} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></Field>
-          <Field label="GSTIN" hint="First 2 digits are used to decide CGST/SGST vs IGST"><Input value={org.gstin || ""} onChange={(e) => setOrg({ ...org, gstin: e.target.value })} /></Field>
-          <Field label="PAN"><Input value={org.pan || ""} onChange={(e) => setOrg({ ...org, pan: e.target.value })} /></Field>
+          <Field label="GSTIN"><Input value={org.gstin || ""} onChange={(e) => setOrg({ ...org, gstin: e.target.value.toUpperCase() })} /></Field>
+          <Field label="GST registration state" hint="Select the state where this company is registered for GST"><select value={org.gstStateCode || ""} onChange={(e) => { const selected = GST_STATES.find(([code]) => code === e.target.value); setOrg({ ...org, gstStateCode: selected?.[0] || "", gstStateName: selected?.[1] || "" }); }} style={{ width: "100%", padding: "10px 12px", border: "1px solid #D9E0E7", borderRadius: 8, background: "#fff", fontSize: 13 }}><option value="">Select state / UT</option>{GST_STATES.map(([code,name]) => <option key={code} value={code}>{name}</option>)}</select></Field>
+          <Field label="PAN"><Input value={org.pan || ""} onChange={(e) => setOrg({ ...org, pan: e.target.value.toUpperCase() })} /></Field>
+          <Field label="GST scheme"><Input value="Regular GST" disabled /></Field>
           <Field label="SAC Code"><Input value={org.sacCode || ""} onChange={(e) => setOrg({ ...org, sacCode: e.target.value })} /></Field>
           <Field label="Email"><Input value={org.email || ""} onChange={(e) => setOrg({ ...org, email: e.target.value })} /></Field>
           <Field label="Phone"><Input value={org.phone || ""} onChange={(e) => setOrg({ ...org, phone: e.target.value })} /></Field>
