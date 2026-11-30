@@ -5,7 +5,6 @@ import { todayStr, fmtDate, fmtL, INR, getInvoiceAge } from "../../utils/format"
 import { Btn, Field, Input, Sel, Textarea, Modal, Badge, Avatar, Stat, Empty } from "../../components/ui";
 import Icon from "../../components/Icon";
 
-const defaults = { candidateId: "", jobId: "", clientId: "", startDate: todayStr(), ctc: "", feedback: "" };
 
 export default function AdminPlacements() {
   const toast = useToast();
@@ -14,8 +13,6 @@ export default function AdminPlacements() {
   const [candidates, setCandidates] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [clients, setClients] = useState([]);
-  const [modal, setModal] = useState(null);
-  const [form, setForm] = useState({});
   const [invModal, setInvModal] = useState(null);
   const [invForm, setInvForm] = useState({});
 
@@ -27,19 +24,6 @@ export default function AdminPlacements() {
     api.get("/clients").then((res) => setClients(res.data));
   };
   useEffect(load, []);
-
-  const save = async () => {
-    if (!form.candidateId || !form.jobId || !form.clientId) return toast("Candidate, job and client are required", "error");
-    try {
-      if (modal === "add") await api.post("/placements", form);
-      else await api.put(`/placements/${form.id}`, form);
-      toast(modal === "add" ? "Placement recorded" : "Placement updated");
-      setModal(null);
-      load();
-    } catch (e) {
-      toast(e.message, "error");
-    }
-  };
 
   const genInvoice = async (p) => {
     try {
@@ -180,38 +164,6 @@ export default function AdminPlacements() {
             );
           })}
         </div>
-      )}
-
-      {modal && (
-        <Modal title={modal === "add" ? "Record Placement" : "Edit Placement"} onClose={() => setModal(null)}>
-          <Field label="Candidate">
-            <Sel value={form.candidateId || ""} onChange={(e) => setForm({ ...form, candidateId: e.target.value })}>
-              <option value="">Select…</option>
-              {candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Sel>
-          </Field>
-          <Field label="Job">
-            <Sel value={form.jobId || ""} onChange={(e) => { const j = jobs.find((j) => j.id === e.target.value); setForm({ ...form, jobId: e.target.value, clientId: j?.clientId || form.clientId }); }}>
-              <option value="">Select…</option>
-              {jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
-            </Sel>
-          </Field>
-          <Field label="Client">
-            <Sel value={form.clientId || ""} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
-              <option value="">Select…</option>
-              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Sel>
-          </Field>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <Field label="Start Date"><Input type="date" value={form.startDate || ""} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></Field>
-            <Field label="CTC (₹)"><Input type="number" value={form.ctc || ""} onChange={(e) => setForm({ ...form, ctc: e.target.value })} /></Field>
-          </div>
-          <Field label="Feedback"><Textarea value={form.feedback || ""} onChange={(e) => setForm({ ...form, feedback: e.target.value })} /></Field>
-          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-            <Btn variant="secondary" onClick={() => setModal(null)}>Cancel</Btn>
-            <Btn onClick={save}>{modal === "add" ? "Record" : "Save"}</Btn>
-          </div>
-        </Modal>
       )}
 
       {invModal && (
