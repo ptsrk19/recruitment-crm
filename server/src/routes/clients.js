@@ -60,6 +60,8 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
       useBins: !!b.useBins,
       ctcBins: b.ctcBins || [],
       paymentTerms: Number(b.paymentTerms) || 30,
+      invoiceTrigger: b.invoiceTrigger === "DAYS_AFTER_JOINING" ? "DAYS_AFTER_JOINING" : "JOINING_DATE",
+      invoiceTriggerDays: Math.max(0, Number(b.invoiceTriggerDays) || 0),
       msaExpiry: b.msaExpiry || null,
     },
   });
