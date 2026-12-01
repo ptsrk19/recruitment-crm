@@ -177,7 +177,8 @@ router.post("/:id/screen", requireRole("ADMIN", "RECRUITER"), async (req, res) =
   const updated = await prisma.candidate.update({ where: { id: candidate.id }, data: { screeningScore: result.score, screeningDetails: result } });
   res.json({ screeningScore: updated.screeningScore, screeningDetails: updated.screeningDetails });
 });
-\n// CLIENT-only: flag a submission as a duplicate (scoped to their own candidates).
+
+// CLIENT-only: flag a submission as a duplicate (scoped to their own candidates).
 router.post("/:id/flag-duplicate", requireRole("CLIENT"), async (req, res) => {
   const existing = await loadScoped(req);
   if (!existing) return res.status(404).json({ error: "Candidate not found" });
