@@ -5,7 +5,7 @@ import { todayStr, fmtDate } from "../../utils/format";
 import { Btn, Field, Input, Sel, Textarea, Modal, Avatar, Badge, ScorePill, Tag, Empty, STAGES } from "../../components/ui";
 import Icon from "../../components/Icon";
 
-const defaults = { name: "", email: "", phone: "", role: "", status: "CV Submitted", tags: "", notes: "", jobId: "", clientId: "", recruiterId: "", createdAt: todayStr(), aiScore: "", currentCtc: "", expectedCtc: "", yearsExperience: "", noticePeriod: "", noticePeriodOther: "", lastWorkingDate: "", offerDoj: "", offeredCtc: "", confirmedDoj: "" };
+const defaults = { name: "", email: "", phone: "", status: "CV Submitted", tags: "", notes: "", jobId: "", clientId: "", recruiterId: "", createdAt: todayStr(), aiScore: "", currentCtc: "", expectedCtc: "", yearsExperience: "", noticePeriod: "", noticePeriodOther: "", lastWorkingDate: "", offerDoj: "", offeredCtc: "", confirmedDoj: "", cvUpload: null };
 
 export default function AdminCandidates() {
   const toast = useToast();
@@ -29,20 +29,37 @@ export default function AdminCandidates() {
 
   const filtered = candidates.filter((c) => {
     const q = search.toLowerCase();
-    return (!q || c.name.toLowerCase().includes(q) || (c.role || "").toLowerCase().includes(q)) && (stageFilter === "All" || c.status === stageFilter) && (clientFilter === "All" || c.clientId === clientFilter);
+    const matches = !q || [c.name, c.email, c.phone, c.id].some((v) => String(v || "").toLowerCase().includes(q));
+    return matches && (stageFilter === "All" || c.status === stageFilter) && (clientFilter === "All" || c.clientId === clientFilter);
   });
 
+  const uploadCv = async (candidateId, file, quiet = false) => {
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    await api.post(`/candidates/${candidateId}/cv`, fd, { headers: { "Content-Type": "multipart/form-data" } });
+    if (!quiet) toast("CV uploaded successfully");
+  };
+
   const save = async () => {
-    if (!form.name || !form.email) return toast("Candidate name and email are required", "error");
+    if (!form.name?.trim() || !form.email?.trim()) return toast("Candidate name and email are required", "error");
     const tags = form.tags ? String(form.tags).split(",").map((t) => t.trim()).filter(Boolean) : [];
+    const { cvUpload, clientSearch, jobSearch, ...candidateData } = form;
     try {
-      if (modal === "add") await api.post("/candidates", { ...form, tags });
-      else await api.put(`/candidates/${form.id}`, { ...form, tags });
-      toast(modal === "add" ? "Candidate added" : "Candidate updated");
+      let saved;
+      if (modal === "add") {
+        const res = await api.post("/candidates", { ...candidateData, tags });
+        saved = res.data;
+      } else {
+        const res = await api.put(`/candidates/${form.id}`, { ...candidateData, tags });
+        saved = res.data;
+      }
+      if (cvUpload) await uploadCv(saved.id, cvUpload, true);
+      toast(modal === "add" ? (cvUpload ? "Candidate added with CV" : "Candidate added") : (cvUpload ? "Candidate updated and CV uploaded" : "Candidate updated"));
       setModal(null);
       load();
     } catch (e) {
-      toast(e.message, "error");
+      toast(e.message || "Unable to save candidate", "error");
     }
   };
 
@@ -57,130 +74,122 @@ export default function AdminCandidates() {
     }
   };
 
-  const uploadFile = async (candidateId, field, file) => {
-    const fd = new FormData();
-    fd.append("file", file);
-    try {
-      await api.post(`/candidates/${candidateId}/${field}`, fd, { headers: { "Content-Type": "multipart/form-data" } });
-      toast("File uploaded");
-      load();
-    } catch (e) {
-      toast(e.message, "error");
-    }
-  };
-
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
-        <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>Candidates</h2>
-        <Btn onClick={() => { setForm(defaults); setModal("add"); }}><Icon name="plus" size={15} />Add</Btn>
+        <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>All Candidates</h2>
+        <Btn onClick={() => { setForm({ ...defaults }); setModal("add"); }}><Icon name="plus" size={15} />Add</Btn>
       </div>
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
-        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…" style={{ flex: 1, minWidth: 160 }} />
-        <Sel value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} style={{ width: 150 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 1fr) 170px 190px", gap: 10, marginBottom: 12 }}>
+        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name, email, phone or candidate ID…" />
+        <Sel value={stageFilter} onChange={(e) => setStageFilter(e.target.value)}>
           <option>All</option>
           {STAGES.map((s) => <option key={s}>{s}</option>)}
         </Sel>
-        <Sel value={clientFilter} onChange={(e) => setClientFilter(e.target.value)} style={{ width: 170 }}>
+        <Sel value={clientFilter} onChange={(e) => setClientFilter(e.target.value)}>
           <option value="All">All Clients</option>
           {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Sel>
       </div>
+      <p style={{ fontSize: 12, color: "#9AA3AE", margin: "0 0 12px" }}>{filtered.length} candidates</p>
 
-      <p style={{ fontSize: 12, color: "#aaa", marginBottom: 10 }}>{filtered.length} shown</p>
-
-      {filtered.length === 0 ? (
-        <Empty msg="No candidates match. Try clearing filters or add your first candidate." />
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {filtered.map((c) => {
-            const cl = clients.find((x) => x.id === c.clientId);
-            const job = jobs.find((j) => j.id === c.jobId);
-            const rec = recruiters.find((r) => r.id === c.recruiterId);
-            return (
-              <div key={c.id} style={{ background: "#fff", border: "1.5px solid #F0F0F0", borderRadius: 12, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}>
-                <Avatar name={c.name} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                    <span style={{ fontWeight: 700, fontSize: 15 }}>{c.name}</span>
-                    <Badge text={c.status} />
-                    {c.isDuplicate && <span style={{ fontSize: 10, background: "#FEE2E2", color: "#DC2626", padding: "2px 7px", borderRadius: 99, fontWeight: 700 }}>⚠ Duplicate</span>}
-                    {cl && <Tag label={cl.name} />}
-                    {rec && <span style={{ fontSize: 11, color: "#356A8A", background: "#EAF1F6", padding: "1px 7px", borderRadius: 4 }}>{rec.name}</span>}
-                  </div>
-                  <p style={{ margin: "0 0 4px", fontSize: 13, color: "#666" }}>
-                    {c.role}
-                    {job ? " · " + job.title : ""}
-                  </p>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                    {c.cvFile ? (
-                      <>
-                        <a href={fileUrl(c.cvFile.id)} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: "#3B82F6", background: "#EFF6FF", padding: "2px 8px", borderRadius: 4 }}>Preview CV</a>
-                        <a href={fileUrl(c.cvFile.id)} download={c.cvFile.filename} style={{ fontSize: 11, color: "#3B82F6", background: "#EFF6FF", padding: "2px 8px", borderRadius: 4 }}>Download CV</a>
-                      </>
-                    ) : (
-                      <label style={{ fontSize: 11, color: "#888", cursor: "pointer" }}>
-                        + Upload CV
-                        <input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style={{ display: "none" }} onChange={(e) => e.target.files[0] && uploadFile(c.id, "cv", e.target.files[0])} />
-                      </label>
-                    )}
-                    {(c.tags || []).map((t) => <Tag key={t} label={t} />)}
-                    <span style={{ fontSize: 11, color: "#bbb" }}>{fmtDate(c.createdAt)}</span>
-                  </div>
-                </div>
-                <ScorePill score={c.aiScore} />
-                <button onClick={() => { setForm({ ...c, tags: (c.tags || []).join(","), aiScore: c.aiScore || "" }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#356A8A", padding: 4 }}>
-                  <Icon name="edit" size={15} />
-                </button>
-                <button onClick={() => del(c.id)} style={{ border: "none", background: "none", cursor: "pointer", color: "#EF4444", padding: 4 }}>
-                  <Icon name="trash" size={15} />
-                </button>
-              </div>
-            );
-          })}
+      {filtered.length === 0 ? <Empty msg="No candidates match. Try clearing filters or add your first candidate." /> : (
+        <div style={{ overflowX: "auto", background: "#fff", border: "1px solid #E8EDF2", borderRadius: 12 }}>
+          <table style={{ width: "100%", minWidth: 900, borderCollapse: "collapse", textAlign: "left" }}>
+            <thead>
+              <tr style={{ background: "#F3F8FC", color: "#26384A", fontSize: 12 }}>
+                {["Candidate Name & ID", "CV", "Experience", "Email & Phone", "Client", "Overall Status", "Actions"].map((h) => <th key={h} style={{ padding: "14px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((c) => {
+                const cl = clients.find((x) => x.id === c.clientId);
+                const rec = recruiters.find((r) => r.id === c.recruiterId);
+                return (
+                  <tr key={c.id} style={{ borderTop: "1px solid #EDF1F5", color: "#273747", fontSize: 13 }}>
+                    <td style={{ padding: "14px 12px", minWidth: 190 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                        <Avatar name={c.name} />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, color: "#1672B8" }}>{c.name}</div>
+                          <div style={{ color: "#8A96A3", fontSize: 11 }}>{String(c.id).slice(-10).toUpperCase()}</div>
+                          {c.isDuplicate && <span style={{ color: "#DC2626", fontSize: 10, fontWeight: 700 }}>Duplicate</span>}
+                        </div>
+                      </div>
+                    </td>
+                    <td style={{ padding: "14px 12px", whiteSpace: "nowrap" }}>
+                      {c.cvFile ? <a href={fileUrl(c.cvFile.id)} target="_blank" rel="noreferrer" style={{ color: "#1672B8", fontWeight: 600 }}>View / Download</a> : <span style={{ color: "#9AA3AE" }}>Not uploaded</span>}
+                    </td>
+                    <td style={{ padding: "14px 12px", whiteSpace: "nowrap" }}>{c.yearsExperience != null ? `${c.yearsExperience} yrs` : "—"}</td>
+                    <td style={{ padding: "14px 12px", minWidth: 190 }}>
+                      <div>{c.email || "—"}</div><div style={{ color: "#7B8794", marginTop: 3 }}>{c.phone || "—"}</div>
+                    </td>
+                    <td style={{ padding: "14px 12px" }}>{cl?.name || "—"}</td>
+                    <td style={{ padding: "14px 12px", whiteSpace: "nowrap" }}>
+                      <Badge text={c.status} />
+                      {c.aiScore != null && <div style={{ marginTop: 5 }}><ScorePill score={c.aiScore} /></div>}
+                    </td>
+                    <td style={{ padding: "14px 12px", whiteSpace: "nowrap" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        {c.cvFile ? <a href={fileUrl(c.cvFile.id)} download={c.cvFile.filename} title="Download CV" style={{ color: "#356A8A" }}><Icon name="download" size={16} /></a> : <label title="Upload CV" style={{ color: "#356A8A", cursor: "pointer" }}><Icon name="upload" size={16} /><input type="file" accept=".pdf,.doc,.docx" hidden onChange={(e) => { if (e.target.files?.[0]) uploadCv(c.id, e.target.files[0]).then(load).catch((err) => toast(err.message, "error")); e.target.value = ""; }} /></label>}
+                        <button title="Edit candidate" onClick={() => { setForm({ ...c, tags: (c.tags || []).join(","), aiScore: c.aiScore ?? "", cvUpload: null }); setModal("edit"); }} style={{ border: 0, background: "none", cursor: "pointer", color: "#356A8A" }}><Icon name="edit" size={16} /></button>
+                        <button title="Delete candidate" onClick={() => del(c.id)} style={{ border: 0, background: "none", cursor: "pointer", color: "#DC5555" }}><Icon name="trash" size={16} /></button>
+                      </div>
+                      {rec && <div style={{ color: "#8A96A3", fontSize: 10, marginTop: 4 }}>Recruiter: {rec.name}</div>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
       {modal && (
-        <Modal title={modal === "add" ? "Add Candidate" : "Edit Candidate"} onClose={() => setModal(null)} width={640}>
+        <Modal title={modal === "add" ? "Add Candidate" : "Edit Candidate"} onClose={() => setModal(null)} width={680}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <Field label="Full Name"><Input value={form.name || ""} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label="Email"><Input value={form.email || ""} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+            <Field label="Email"><Input type="email" value={form.email || ""} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
             <Field label="Phone"><Input value={form.phone || ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
-            <Field label="Role Applied For"><Input value={form.role || ""} onChange={(e) => setForm({ ...form, role: e.target.value })} /></Field>
+            <Field label="Years of Experience"><Input type="number" min="0" step="0.1" value={form.yearsExperience ?? ""} onChange={(e) => setForm({ ...form, yearsExperience: e.target.value })} /></Field>
           </div>
+
+          <Field label={form.cvUpload ? "Selected CV" : (form.cvFile ? `Current CV: ${form.cvFile.filename}` : "Upload CV (PDF or Word)")}>
+            <Input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => setForm({ ...form, cvUpload: e.target.files?.[0] || null })} />
+            <div style={{ color: "#8A96A3", fontSize: 11, marginTop: 4 }}>You can add the candidate and CV together. Maximum file size: 8 MB.</div>
+          </Field>
+
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
-            <Field label="Status">
-              <Sel value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+            <Field label="Overall Status">
+              <Sel value={form.status || "CV Submitted"} onChange={(e) => setForm({ ...form, status: e.target.value })}>
                 {STAGES.map((s) => <option key={s}>{s}</option>)}
               </Sel>
             </Field>
-            <Field label="Search Client">
-              <Input list="candidate-client-options" value={form.clientSearch ?? (clients.find((c) => c.id === form.clientId)?.name || "")} placeholder="Type client name…" onChange={(e) => { const match = clients.find((c) => c.name.toLowerCase() === e.target.value.toLowerCase()); setForm({ ...form, clientSearch: e.target.value, clientId: match?.id || "", jobId: "" }); }} />
-              <datalist id="candidate-client-options">{clients.map((c) => <option key={c.id} value={c.name} />)}</datalist>
+            <Field label="Client (optional)">
+              <Sel value={form.clientId || ""} onChange={(e) => setForm({ ...form, clientId: e.target.value, jobId: "" })}>
+                <option value="">Not linked</option>
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Sel>
             </Field>
-            <Field label="Search Job">
-              <Input list="candidate-job-options" value={form.jobSearch ?? (jobs.find((j) => j.id === form.jobId)?.title || "")} placeholder={form.clientId ? "Type job title…" : "Select a client first"} disabled={!form.clientId} onChange={(e) => { const match = jobs.find((j) => j.clientId === form.clientId && j.title.toLowerCase() === e.target.value.toLowerCase()); setForm({ ...form, jobSearch: e.target.value, jobId: match?.id || "" }); }} />
-              <datalist id="candidate-job-options">{jobs.filter((j) => j.clientId === form.clientId).map((j) => <option key={j.id} value={j.title} />)}</datalist>
-            </Field>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
             <Field label="Recruiter">
               <Sel value={form.recruiterId || ""} onChange={(e) => setForm({ ...form, recruiterId: e.target.value })}>
-                <option value="">—</option>
+                <option value="">Unassigned</option>
                 {recruiters.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
               </Sel>
             </Field>
-            <Field label="Submission Date"><Input type="date" value={form.createdAt} onChange={(e) => setForm({ ...form, createdAt: e.target.value })} /></Field>
-            <Field label="AI Score (0–100)"><Input type="number" min={0} max={100} value={form.aiScore} onChange={(e) => setForm({ ...form, aiScore: e.target.value })} /></Field>
           </div>
-          <Field label="Skills (comma separated)"><Input value={form.tags || ""} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
+          {form.clientId && <Field label="Linked Job (needed for Offer / Placement billing)">
+            <Sel value={form.jobId || ""} onChange={(e) => setForm({ ...form, jobId: e.target.value })}>
+              <option value="">Select job</option>
+              {jobs.filter((j) => j.clientId === form.clientId).map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
+            </Sel>
+          </Field>}
 
+          <Field label="Skills (comma separated)"><Input value={form.tags || ""} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
           <div style={{ borderTop: "1px solid #eee", marginTop: 14, paddingTop: 14 }}>
             <strong style={{ fontSize: 13 }}>Compensation & Notice Period</strong>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 10 }}>
-              <Field label="Years of Experience (e.g. 5.6)"><Input type="number" min="0" step="0.1" value={form.yearsExperience ?? ""} onChange={(e) => setForm({ ...form, yearsExperience: e.target.value })} /></Field>
               <Field label="Current CTC (₹)"><Input type="number" value={form.currentCtc ?? ""} onChange={(e) => setForm({ ...form, currentCtc: e.target.value })} /></Field>
               <Field label="Expected CTC (₹)"><Input type="number" value={form.expectedCtc ?? ""} onChange={(e) => setForm({ ...form, expectedCtc: e.target.value })} /></Field>
               <Field label="Notice Period">
@@ -203,7 +212,7 @@ export default function AdminCandidates() {
           <Field label="Notes"><Textarea value={form.notes || ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
             <Btn variant="secondary" onClick={() => setModal(null)}>Cancel</Btn>
-            <Btn onClick={save}>{modal === "add" ? "Add" : "Save"}</Btn>
+            <Btn onClick={save}>{modal === "add" ? "Add Candidate" : "Save Changes"}</Btn>
           </div>
         </Modal>
       )}
