@@ -89,7 +89,7 @@ function OrgSettingsSection() {
       <div style={{ background: "#fff", border: "1.5px solid #F0F0F0", borderRadius: 12, padding: 20, maxWidth: 640 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <Field label="Organization Name"><Input value={org.name || ""} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></Field>
-          <Field label="GSTIN"><Input value={org.gstin || ""} onChange={(e) => setOrg({ ...org, gstin: e.target.value.toUpperCase() })} /></Field>
+          <Field label="GSTIN"><Input value={org.gstin || ""} onChange={(e) => { const gstin = e.target.value.toUpperCase().replace(/\s/g, ""); const state = GST_STATES.find(([code]) => code === gstin.slice(0, 2)); setOrg((current) => ({ ...current, gstin, ...(state ? { gstStateCode: state[0], gstStateName: state[1] } : {}) })); }} /></Field>
           <Field label="GST registration state" hint="Select the state where this company is registered for GST"><select value={org.gstStateCode || ""} onChange={(e) => { const selected = GST_STATES.find(([code]) => code === e.target.value); setOrg({ ...org, gstStateCode: selected?.[0] || "", gstStateName: selected?.[1] || "" }); }} style={{ width: "100%", padding: "10px 12px", border: "1px solid #D9E0E7", borderRadius: 8, background: "#fff", fontSize: 13 }}><option value="">Select state / UT</option>{GST_STATES.map(([code,name]) => <option key={code} value={code}>{name}</option>)}</select></Field>
           <Field label="PAN"><Input value={org.pan || ""} onChange={(e) => setOrg({ ...org, pan: e.target.value.toUpperCase() })} /></Field>
           <Field label="GST scheme"><Input value="Regular GST" disabled /></Field>
