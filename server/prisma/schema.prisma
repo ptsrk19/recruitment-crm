@@ -113,8 +113,23 @@ model Client {
   placements Placement[]
   invoices   Invoice[]
   interviews Interview[]
+  pocs ClientPOC[]
 
   @@index([orgId])
+}
+
+model ClientPOC {
+  id          String   @id @default(cuid())
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name        String
+  designation String?
+  email       String?
+  phone       String?
+  isPrimary   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  jobs        Job[]
+  @@index([clientId])
 }
 
 // Uploaded binary files (CVs, MSAs, interview score sheets) live in their own
@@ -145,6 +160,8 @@ model Job {
   clientId           String
   client             Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   title              String
+  pocId              String?
+  poc                ClientPOC? @relation(fields: [pocId], references: [id], onDelete: SetNull)
   status             String   @default("Open")
   salaryMin          Int?
   salaryMax          Int?
