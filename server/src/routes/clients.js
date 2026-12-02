@@ -66,7 +66,7 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
       invoiceTrigger: b.invoiceTrigger === "DAYS_AFTER_JOINING" ? "DAYS_AFTER_JOINING" : "JOINING_DATE",
       invoiceTriggerDays: Math.max(0, Number(b.invoiceTriggerDays) || 0),
       msaExpiry: b.msaExpiry || null,
-      ...(pocs ? { pocs: { deleteMany: {}, create: pocs.map((p, i) => ({ name: p.name.trim(), designation: p.designation || null, email: p.email || null, phone: p.phone || null, isPrimary: !!p.isPrimary || (i === 0 && !pocs.some(x => x.isPrimary)) })) } } : {}),
+      ...(pocs ? { pocs: { deleteMany: { id: { notIn: pocs.filter(p => p.id).map(p => p.id) } }, update: pocs.filter(p => p.id).map((p, i) => ({ where: { id: p.id }, data: { name: p.name.trim(), designation: p.designation || null, email: p.email || null, phone: p.phone || null, isPrimary: !!p.isPrimary || (i === 0 && !pocs.some(x => x.isPrimary)) } })), create: pocs.filter(p => !p.id).map((p, i) => ({ name: p.name.trim(), designation: p.designation || null, email: p.email || null, phone: p.phone || null, isPrimary: !!p.isPrimary || (i === 0 && !pocs.some(x => x.isPrimary)) })) } } : {}),
     }, include: { pocs: true },
   });
   res.json(c);
