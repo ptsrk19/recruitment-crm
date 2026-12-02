@@ -102,14 +102,15 @@ router.post("/:id/payments", requireRole("ADMIN"), async (req, res) => {
   const amount = Number(b.amount);
   const paymentDate = String(b.paymentDate || "");
   const referenceNo = String(b.referenceNo || "").trim();
+  const bankAccountId = String(b.bankAccountId || "").trim();
   if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "Enter a valid payment amount." });
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate)) return res.status(400).json({ error: "Enter a valid payment date." });
-  if (!referenceNo) return res.status(400).json({ error: "Payment reference number is required." });
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate + "T00:00:00Z")) || new Date(paymentDate + "T00:00:00Z").toISOString().slice(0,10) !== paymentDate) return res.status(400).json({ error: "Enter a valid payment date." });
+  if (bankAccountId && !referenceNo) return res.status(400).json({ error: "Enter the bank reference number / UTR for this receipt." });
   const payments = await prisma.invoicePayment.findMany({ where: { orgId: req.user.orgId, invoiceId: invoice.id } });
   const alreadyPaid = payments.reduce((sum, p) => sum + p.amount, 0);
   const remaining = Math.max(0, invoice.totalAmount - alreadyPaid);
   if (amount > remaining + 0.01) return res.status(400).json({ error: "Payment exceeds the outstanding invoice balance." });
-  const bank=b.bankAccountId?await prisma.bankAccount.findFirst({where:{id:String(b.bankAccountId),orgId:req.user.orgId}}):null;
+  const bank=bankAccountId?await prisma.bankAccount.findFirst({where:{id:bankAccountId,orgId:req.user.orgId}}):null;
   if(b.bankAccountId&&!bank) return res.status(400).json({error:"Selected bank account is not valid for this organisation."});
   const newPaid = alreadyPaid + amount;
   const status = newPaid >= invoice.totalAmount - 0.01 ? "Paid" : "Unpaid";
