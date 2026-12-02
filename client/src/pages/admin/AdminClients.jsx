@@ -5,7 +5,7 @@ import { fmtDate, daysBetween, todayStr, fmtL, INR } from "../../utils/format";
 import { Btn, Field, Input, Sel, Modal, Tag, Empty } from "../../components/ui";
 import Icon from "../../components/Icon";
 
-const defaults = { name: "", contact: "", email: "", phone: "", industry: "", gstin: "", billingRate: "8.33", paymentTerms: "30", useBins: false, ctcBins: [], billingAddress: "", msaExpiry: "", invoiceTrigger: "JOINING_DATE", invoiceTriggerDays: "0" };
+const defaults = { name: "", contact: "", email: "", phone: "", pocs: [], industry: "", gstin: "", billingRate: "8.33", paymentTerms: "30", useBins: false, ctcBins: [], billingAddress: "", msaExpiry: "", invoiceTrigger: "JOINING_DATE", invoiceTriggerDays: "0" };
 
 export default function AdminClients() {
   const toast = useToast();
@@ -50,6 +50,9 @@ export default function AdminClients() {
     setForm({ ...form, ctcBins: bins });
   };
   const removeBin = (i) => setForm({ ...form, ctcBins: form.ctcBins.filter((_, idx) => idx !== i) });
+  const addPoc = () => setForm({ ...form, pocs: [...(form.pocs || []), { name: "", designation: "", email: "", phone: "", isPrimary: !(form.pocs || []).length }] });
+  const updatePoc = (i, key, value) => setForm({ ...form, pocs: form.pocs.map((p, idx) => idx === i ? { ...p, [key]: value } : (key === "isPrimary" && value ? { ...p, isPrimary: false } : p)) });
+  const removePoc = (i) => setForm({ ...form, pocs: form.pocs.filter((_, idx) => idx !== i) });
 
   return (
     <div>
@@ -78,7 +81,7 @@ export default function AdminClients() {
                       <span style={{ fontSize: 11, fontWeight: 600, color: msaColor, background: msaColor + "18", padding: "2px 8px", borderRadius: 99 }}>MSA: {msaStatus}</span>
                     </div>
                     <p style={{ margin: "0 0 4px", fontSize: 13, color: "#555" }}>
-                      {c.contact} · {c.email} · {c.phone}
+                      {(c.pocs?.length ? `${c.pocs.length} POC${c.pocs.length === 1 ? "" : "s"} · ${c.pocs.map(p => p.name).join(", ")}` : [c.contact, c.email, c.phone].filter(Boolean).join(" · "))}
                     </p>
                     <div style={{ display: "flex", gap: 14, fontSize: 12, color: "#888", flexWrap: "wrap" }}>
                       {c.useBins && c.ctcBins?.length > 0 ? (
@@ -138,6 +141,14 @@ export default function AdminClients() {
             <Field label="GSTIN" hint="First 2 digits decide CGST/SGST vs IGST on invoices"><Input value={form.gstin || ""} onChange={(e) => setForm({ ...form, gstin: e.target.value })} placeholder="27AABCX1234A1Z5" /></Field>
             <Field label="Payment Terms (days)"><Input type="number" value={form.paymentTerms || ""} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} /></Field>
             <Field label="MSA Expiry"><Input type="date" value={form.msaExpiry || ""} onChange={(e) => setForm({ ...form, msaExpiry: e.target.value })} /></Field>
+          </div>
+          <div style={{ margin: "12px 0", padding: 12, border: "1px solid #E5E7EB", borderRadius: 8 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}><strong style={{ fontSize: 13 }}>Points of Contact (POCs)</strong><Btn small variant="secondary" onClick={addPoc}><Icon name="plus" size={12} />Add POC</Btn></div>
+            {(form.pocs || []).map((p, i) => <div key={i} style={{ borderTop: "1px solid #F0F0F0", paddingTop: 10, marginTop: 10 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}><Field label="Name"><Input value={p.name || ""} onChange={e => updatePoc(i, "name", e.target.value)} /></Field><Field label="Designation"><Input value={p.designation || ""} onChange={e => updatePoc(i, "designation", e.target.value)} placeholder="e.g. HR Manager" /></Field><Field label="Email"><Input type="email" value={p.email || ""} onChange={e => updatePoc(i, "email", e.target.value)} /></Field><Field label="Phone"><Input value={p.phone || ""} onChange={e => updatePoc(i, "phone", e.target.value)} /></Field></div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><label style={{ fontSize: 12 }}><input type="radio" checked={!!p.isPrimary} onChange={() => updatePoc(i, "isPrimary", true)} /> Primary contact</label><button onClick={() => removePoc(i)} style={{ border: 0, background: "none", color: "#DC2626", cursor: "pointer" }}>Remove</button></div>
+            </div>)}
+            {!form.pocs?.length && <p style={{ fontSize: 12, color: "#888", margin: 0 }}>Add multiple contacts for this client. Select the relevant POC separately for each job.</p>}
           </div>
           <Field label="Billing Address"><Input value={form.billingAddress || ""} onChange={(e) => setForm({ ...form, billingAddress: e.target.value })} /></Field>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
