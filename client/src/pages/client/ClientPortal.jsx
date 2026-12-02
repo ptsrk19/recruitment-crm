@@ -23,17 +23,17 @@ export default function ClientPortal() {
     <>
       <div style={{ padding: "20px 16px 12px" }}>
         <p style={{ margin: 0, color: "#fff", fontWeight: 800, fontSize: 13 }}>Client Portal</p>
-        <p style={{ margin: 0, fontSize: 12, color: "#6EE7B7" }}>Hi, {user?.name}</p>
+        <p style={{ margin: 0, fontSize: 12, color: "#C1CCD8" }}>Hi, {user?.name}</p>
       </div>
       <nav style={{ flex: 1, padding: "4px 10px" }}>
         {NAV.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.to === ""} onClick={() => setNavOpen(false)} style={({ isActive }) => ({ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 8, marginBottom: 2, textDecoration: "none", background: isActive ? "#10B981" : "transparent", color: isActive ? "#fff" : "#6EE7B7", fontSize: 14, fontWeight: isActive ? 600 : 400 })}>
+          <NavLink key={item.to} to={item.to} end={item.to === ""} onClick={() => setNavOpen(false)} style={({ isActive }) => ({ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 8, marginBottom: 2, textDecoration: "none", background: isActive ? "#356A8A" : "transparent", color: isActive ? "#fff" : "#C1CCD8", fontSize: 14, fontWeight: isActive ? 600 : 400 })}>
             <Icon name={item.icon} size={17} />{item.label}
           </NavLink>
         ))}
       </nav>
-      <div style={{ padding: "12px 20px 20px", borderTop: "1px solid #065F46" }}>
-        <button onClick={logout} style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", color: "#6EE7B7", cursor: "pointer", fontSize: 13, padding: 0 }}>
+      <div style={{ padding: "12px 20px 20px", borderTop: "1px solid #2B3D50" }}>
+        <button onClick={logout} style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", color: "#C1CCD8", cursor: "pointer", fontSize: 13, padding: 0 }}>
           <Icon name="logout" size={16} />Sign out
         </button>
       </div>
@@ -41,18 +41,18 @@ export default function ClientPortal() {
   );
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh", background: "#F0FDF4", fontFamily: "system-ui,sans-serif" }}>
-      <aside style={{ width: 220, background: "#064E3B", flexShrink: 0, position: "sticky", top: 0, height: "100vh", display: "flex", flexDirection: "column" }} className="desktop-sidebar">
+    <div style={{ display: "flex", minHeight: "100vh", background: "#F5F7FA", fontFamily: "system-ui,sans-serif" }}>
+      <aside style={{ width: 220, background: "#172536", flexShrink: 0, position: "sticky", top: 0, height: "100vh", display: "flex", flexDirection: "column" }} className="desktop-sidebar">
         <SidebarContent />
       </aside>
       <div style={{ display: "none" }} className="mobile-topbar">
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, background: "#064E3B", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", height: 56 }}>
+        <div style={{ position: "fixed", top: 0, left: 0, right: 0, background: "#172536", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", height: 56 }}>
           <span style={{ color: "#fff", fontWeight: 800, fontSize: 14 }}>Client Portal</span>
           <button onClick={() => setNavOpen(!navOpen)} style={{ background: "none", border: "none", color: "#fff", cursor: "pointer", fontSize: 20 }}>☰</button>
         </div>
         {navOpen && (
           <div style={{ position: "fixed", inset: 0, zIndex: 199 }} onClick={() => setNavOpen(false)}>
-            <div style={{ position: "absolute", top: 56, left: 0, bottom: 0, width: 220, background: "#064E3B", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ position: "absolute", top: 56, left: 0, bottom: 0, width: 220, background: "#172536", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
               <SidebarContent />
             </div>
           </div>
@@ -89,13 +89,13 @@ function ClientDashboard() {
         </div>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(140px,1fr))", gap: 10, marginBottom: 18 }}>
-        <Stat label="Open Positions" value={d.openJobs} color="#10B981" />
+        <Stat label="Open Positions" value={d.openJobs} color="#356A8A" />
         <Stat label="Total Submitted" value={d.totalCandidates} color="#6366F1" />
         <Stat label="Placed" value={d.placedCandidates} color="#059669" />
         <Stat label="Pending Invoices" value={d.unpaidInvoices.length} color="#EF4444" warn={d.overdueInvoices > 0} sub={d.totalOutstanding > 0 ? INR(d.totalOutstanding) : undefined} />
         <Stat label="Today" value={d.todayCandidates} color="#3B82F6" sub={d.today} />
       </div>
-      <div style={{ background: "#fff", border: "1.5px solid #D1FAE5", borderRadius: 12, padding: 20, maxWidth: 480 }}>
+      <div style={{ background: "#fff", border: "1.5px solid #E2E7ED", borderRadius: 12, padding: 20, maxWidth: 480 }}>
         <h3 style={{ fontSize: 15, fontWeight: 700, margin: "0 0 14px" }}>Candidate Pipeline</h3>
         {d.pipeline.filter((p) => p.count > 0).length === 0 ? (
           <p style={{ fontSize: 13, color: "#aaa" }}>No candidates yet</p>
@@ -104,7 +104,7 @@ function ClientDashboard() {
             <div key={stage} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
               <span style={{ fontSize: 12, minWidth: 110, color: "#555" }}>{stage}</span>
               <div style={{ flex: 1, background: "#F5F5F5", borderRadius: 99, height: 8 }}>
-                <div style={{ width: `${Math.min(count * 20, 100)}%`, height: 8, borderRadius: 99, background: "#10B981" }} />
+                <div style={{ width: `${Math.min(count * 20, 100)}%`, height: 8, borderRadius: 99, background: "#356A8A" }} />
               </div>
               <span style={{ fontSize: 13, fontWeight: 700 }}>{count}</span>
             </div>
@@ -164,7 +164,7 @@ function ClientJobs() {
           {jobs.map((j) => {
             const remaining = Math.max(0, (j.openPositions || 1) - (j.closedPositions || 0));
             return (
-              <div key={j.id} style={{ background: "#fff", border: "1.5px solid #D1FAE5", borderRadius: 12, padding: "18px 22px" }}>
+              <div key={j.id} style={{ background: "#fff", border: "1.5px solid #E2E7ED", borderRadius: 12, padding: "18px 22px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
                   <div>
                     <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
@@ -176,7 +176,7 @@ function ClientJobs() {
                   {j.status === "Open" && (
                     <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                       <button onClick={() => adjust(j, -1)} disabled={remaining <= 0} style={{ border: "1px solid #FCA5A5", background: "#FEF2F2", color: "#DC2626", padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: "pointer" }}>− Reduce</button>
-                      <button onClick={() => adjust(j, 1)} style={{ border: "1px solid #6EE7B7", background: "#F0FDF4", color: "#065F46", padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: "pointer" }}>+ Add</button>
+                      <button onClick={() => adjust(j, 1)} style={{ border: "1px solid #C1CCD8", background: "#F5F7FA", color: "#2B3D50", padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: "pointer" }}>+ Add</button>
                     </div>
                   )}
                 </div>
@@ -234,7 +234,7 @@ function ClientSubmissions() {
           {candidates.map((c) => {
             const job = jobs.find((j) => j.id === c.jobId);
             return (
-              <div key={c.id} style={{ background: "#fff", border: "1.5px solid #D1FAE5", borderRadius: 12, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}>
+              <div key={c.id} style={{ background: "#fff", border: "1.5px solid #E2E7ED", borderRadius: 12, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}>
                 <Avatar name={c.name} />
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
@@ -266,10 +266,10 @@ function ClientPipeline() {
       <h2 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 18px" }}>Pipeline</h2>
       <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 8 }}>
         {STAGES.map((stage) => (
-          <div key={stage} style={{ minWidth: 220, background: "#fff", border: "1.5px solid #D1FAE5", borderRadius: 12, padding: 14 }}>
+          <div key={stage} style={{ minWidth: 220, background: "#fff", border: "1.5px solid #E2E7ED", borderRadius: 12, padding: 14 }}>
             <p style={{ margin: "0 0 10px", fontWeight: 700, fontSize: 13 }}>{stage} ({candidates.filter((c) => c.status === stage).length})</p>
             {candidates.filter((c) => c.status === stage).map((c) => (
-              <div key={c.id} style={{ background: "#F0FDF4", borderRadius: 8, padding: "8px 10px", marginBottom: 6, fontSize: 13 }}>{c.name}</div>
+              <div key={c.id} style={{ background: "#F5F7FA", borderRadius: 8, padding: "8px 10px", marginBottom: 6, fontSize: 13 }}>{c.name}</div>
             ))}
           </div>
         ))}
@@ -293,7 +293,7 @@ function ClientInvoices() {
           {invoices.map((inv) => {
             const age = getInvoiceAge(inv);
             return (
-              <div key={inv.id} style={{ background: "#fff", border: "1.5px solid #D1FAE5", borderRadius: 12, padding: "16px 20px", display: "flex", justifyContent: "space-between" }}>
+              <div key={inv.id} style={{ background: "#fff", border: "1.5px solid #E2E7ED", borderRadius: 12, padding: "16px 20px", display: "flex", justifyContent: "space-between" }}>
                 <div>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
                     <span style={{ fontWeight: 700 }}>{inv.invoiceNo}</span>

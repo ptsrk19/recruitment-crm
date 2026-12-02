@@ -2,7 +2,9 @@ const router = require("express").Router();
 const multer = require("multer");
 const prisma = require("../lib/prisma");
 const { auth, requireRole } = require("../middleware/auth");
-const { todayStr } = require("../lib/dates");
+const { todayStr, addDays } = require("../lib/dates");
+const { computeFee } = require("../lib/billing");
+const { extractDocumentText, screenCvAgainstJob } = require("../lib/cv-screening");
 
 router.use(auth);
 
@@ -32,6 +34,16 @@ router.get("/", async (req, res) => {
 router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   const b = req.body || {};
   if (!b.name || !b.email) return res.status(400).json({ error: "Candidate name and email are required" });
+  if (b.status === "Offer" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc || b.expectedCtc) > 0) || !b.offerDoj)) {
+    return res.status(400).json({ error: "To save a candidate at Offer stage, select a client and job, and enter expected DOJ and expected/offered CTC." });
+  }
+  if (b.status === "Placed" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc) > 0) || !b.confirmedDoj)) {
+    return res.status(400).json({ error: "To add a candidate as Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
+  }
+  if (b.clientId && b.jobId) {
+    const job = await prisma.job.findFirst({ where: { id: b.jobId, orgId: req.user.orgId, clientId: b.clientId } });
+    if (!job) return res.status(400).json({ error: "The selected job does not belong to the selected client." });
+  }
   const recruiterId = req.user.role === "RECRUITER" ? req.user.id : b.recruiterId || null;
   const c = await prisma.candidate.create({
     data: {
@@ -47,6 +59,15 @@ router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
       aiScore: b.aiScore ? Number(b.aiScore) : null,
       tags: b.tags || [],
       notes: b.notes || null,
+      currentCtc: b.currentCtc != null && b.currentCtc !== "" ? Number(b.currentCtc) : null,
+      yearsExperience: b.yearsExperience != null && b.yearsExperience !== "" ? Number(b.yearsExperience) : null,
+      expectedCtc: b.expectedCtc != null && b.expectedCtc !== "" ? Number(b.expectedCtc) : null,
+      noticePeriod: b.noticePeriod || null,
+      noticePeriodOther: b.noticePeriodOther || null,
+      lastWorkingDate: b.lastWorkingDate || null,
+      offerDoj: b.offerDoj || null,
+      offeredCtc: b.offeredCtc != null && b.offeredCtc !== "" ? Number(b.offeredCtc) : null,
+      confirmedDoj: b.confirmedDoj || null,
       createdAt: b.createdAt || todayStr(),
     },
     include: includeFiles,
@@ -54,6 +75,15 @@ router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   await prisma.activity.create({
     data: { orgId: req.user.orgId, type: "CV Submitted", candidateId: c.id, jobId: c.jobId, date: c.createdAt, note: `${c.name} submitted`, byRecruiter: req.user.role === "RECRUITER" },
   });
+  if (c.status === "Placed") {
+    const client = await prisma.client.findFirst({ where: { id: c.clientId, orgId: req.user.orgId } });
+    const ctc = Number(c.offeredCtc || c.expectedCtc);
+    const doj = c.confirmedDoj || c.offerDoj;
+    const { fee, billingType, billingRate } = computeFee(client, ctc);
+    const billRaiseDate = client.invoiceTrigger === "DAYS_AFTER_JOINING"
+      ? addDays(doj, Math.max(0, Number(client.invoiceTriggerDays) || 0)) : doj;
+    await prisma.placement.create({ data: { orgId: req.user.orgId, candidateId: c.id, jobId: c.jobId, clientId: c.clientId, ctc, billingType, billingRate, fee, startDate: doj, billRaiseDate, placedAt: todayStr() } });
+  }
   res.status(201).json(c);
 });
 
@@ -65,6 +95,26 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
   const existing = await loadScoped(req);
   if (!existing) return res.status(404).json({ error: "Candidate not found" });
   const b = req.body || {};
+  if (b.status === "Offer") {
+    const clientId = b.clientId !== undefined ? b.clientId : existing.clientId;
+    const jobId = b.jobId !== undefined ? b.jobId : existing.jobId;
+    const ctc = Number(b.offeredCtc ?? existing.offeredCtc ?? b.expectedCtc ?? existing.expectedCtc ?? 0);
+    const doj = b.offerDoj ?? existing.offerDoj;
+    if (!clientId || !jobId || !ctc || !doj) return res.status(400).json({ error: "To save a candidate at Offer stage, select a client and job, and enter expected DOJ and expected/offered CTC." });
+  }
+  if (b.status === "Placed" && existing.status !== "Placed") {
+    const clientId = b.clientId !== undefined ? b.clientId : existing.clientId;
+    const jobId = b.jobId !== undefined ? b.jobId : existing.jobId;
+    const ctc = Number(b.offeredCtc ?? existing.offeredCtc ?? 0);
+    const doj = b.confirmedDoj ?? existing.confirmedDoj;
+    if (!clientId || !jobId || !ctc || !doj) return res.status(400).json({ error: "To mark a candidate Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
+  }
+  const nextClientId = b.clientId !== undefined ? b.clientId : existing.clientId;
+  const nextJobId = b.jobId !== undefined ? b.jobId : existing.jobId;
+  if (nextClientId && nextJobId) {
+    const job = await prisma.job.findFirst({ where: { id: nextJobId, orgId: req.user.orgId, clientId: nextClientId } });
+    if (!job) return res.status(400).json({ error: "The selected job does not belong to the selected client." });
+  }
   const c = await prisma.candidate.update({
     where: { id: existing.id },
     data: {
@@ -79,10 +129,53 @@ router.put("/:id", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
       aiScore: b.aiScore !== undefined ? (b.aiScore ? Number(b.aiScore) : null) : existing.aiScore,
       tags: b.tags ?? existing.tags,
       notes: b.notes ?? existing.notes,
+      currentCtc: b.currentCtc !== undefined ? (b.currentCtc === "" || b.currentCtc == null ? null : Number(b.currentCtc)) : existing.currentCtc,
+      yearsExperience: b.yearsExperience !== undefined ? (b.yearsExperience === "" || b.yearsExperience == null ? null : Number(b.yearsExperience)) : existing.yearsExperience,
+      expectedCtc: b.expectedCtc !== undefined ? (b.expectedCtc === "" || b.expectedCtc == null ? null : Number(b.expectedCtc)) : existing.expectedCtc,
+      noticePeriod: b.noticePeriod ?? existing.noticePeriod,
+      noticePeriodOther: b.noticePeriodOther ?? existing.noticePeriodOther,
+      lastWorkingDate: b.lastWorkingDate ?? existing.lastWorkingDate,
+      offerDoj: b.offerDoj ?? existing.offerDoj,
+      offeredCtc: b.offeredCtc !== undefined ? (b.offeredCtc === "" || b.offeredCtc == null ? null : Number(b.offeredCtc)) : existing.offeredCtc,
+      confirmedDoj: b.confirmedDoj ?? existing.confirmedDoj,
     },
     include: includeFiles,
   });
+  if (b.status === "Placed" && existing.status !== "Placed") {
+    const candidate = await prisma.candidate.findUnique({ where: { id: c.id } });
+    const clientId = candidate.clientId;
+    const jobId = candidate.jobId;
+    const ctc = Number(candidate.offeredCtc || 0);
+    const doj = candidate.confirmedDoj;
+    const prior = await prisma.placement.findFirst({ where: { orgId: req.user.orgId, candidateId: c.id } });
+    if (!prior) {
+      const client = await prisma.client.findFirst({ where: { id: clientId, orgId: req.user.orgId } });
+      if (!client) return res.status(400).json({ error: "Candidate client was not found." });
+      const { fee, billingType, billingRate } = computeFee(client, ctc);
+      const billRaiseDate = client.invoiceTrigger === "DAYS_AFTER_JOINING"
+        ? addDays(doj, Math.max(0, Number(client.invoiceTriggerDays) || 0))
+        : doj;
+      await prisma.placement.create({ data: {
+        orgId: req.user.orgId, candidateId: c.id, jobId, clientId,
+        ctc, billingType, billingRate, fee, startDate: doj, billRaiseDate,
+        placedAt: todayStr(), feedback: null,
+      }});
+    }
+  }
   res.json(c);
+});
+
+
+router.post("/:id/screen", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
+  const candidate = await loadScoped(req);
+  if (!candidate) return res.status(404).json({ error: "Candidate not found" });
+  if (!candidate.cvFileId) return res.status(400).json({ error: "Upload a CV before screening" });
+  if (!candidate.jobId) return res.status(400).json({ error: "Assign the candidate to a job before screening" });
+  const job = await prisma.job.findFirst({ where: { id: candidate.jobId, orgId: req.user.orgId, ...(req.user.role === "RECRUITER" ? { assignedRecruiters: { has: req.user.id } } : {}) } });
+  if (!job) return res.status(404).json({ error: "Assigned job not found" });
+  const result = screenCvAgainstJob(candidate.cvText || "", job.jdText || "", candidate, job);
+  const updated = await prisma.candidate.update({ where: { id: candidate.id }, data: { screeningScore: result.score, screeningDetails: result } });
+  res.json({ screeningScore: updated.screeningScore, screeningDetails: updated.screeningDetails });
 });
 
 // CLIENT-only: flag a submission as a duplicate (scoped to their own candidates).
@@ -108,11 +201,23 @@ async function handleUpload(req, res, field) {
   const existing = await loadScoped(req);
   if (!existing) return res.status(404).json({ error: "Candidate not found" });
   if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+  if (field === "cv") {
+    const ext = (req.file.originalname || "").toLowerCase().split(".").pop();
+    if (!["pdf", "doc", "docx"].includes(ext)) return res.status(400).json({ error: "CV must be a PDF or Word document (.pdf, .doc, .docx)." });
+    const mimeAllowed = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"];
+    if (!mimeAllowed.includes(req.file.mimetype)) return res.status(400).json({ error: "Unsupported CV file type." });
+  }
+  const ext = (req.file.originalname || "").toLowerCase().split(".").pop();
+  const extractedText = field === "cv" ? await extractDocumentText(req.file.buffer, ext) : "";
   const file = await prisma.fileAsset.create({
     data: { orgId: req.user.orgId, filename: req.file.originalname, mimeType: req.file.mimetype, size: req.file.size, data: req.file.buffer },
   });
   const fkField = field === "cv" ? "cvFileId" : "videoFileId";
-  await prisma.candidate.update({ where: { id: existing.id }, data: { [fkField]: file.id } });
+  const updated = await prisma.candidate.update({ where: { id: existing.id }, data: { [fkField]: file.id, ...(field === "cv" ? { cvText: extractedText || null } : {}) } });
+  if (field === "cv" && updated.jobId) {
+    const job = await prisma.job.findFirst({ where: { id: updated.jobId, orgId: req.user.orgId, ...(req.user.role === "RECRUITER" ? { assignedRecruiters: { has: req.user.id } } : {}) } });
+    if (job) { const result = screenCvAgainstJob(extractedText || "", job.jdText || "", updated, job); await prisma.candidate.update({ where: { id: updated.id }, data: { screeningScore: result.score, screeningDetails: result } }); }
+  }
   res.status(201).json({ id: file.id, filename: file.filename, mimeType: file.mimeType, size: file.size });
 }
 

@@ -20,6 +20,10 @@ model Organization {
   id                 String   @id @default(cuid())
   name               String
   gstin              String? // used to decide CGST+SGST vs IGST on invoices
+  gstStateCode       String?  // GST registration state code for this tenant
+  gstStateName       String?  // selected from the India State/UT master
+  gstRegistrationType String  @default("REGULAR")
+  financialYearStartMonth Int @default(4)
   pan                String?
   address            String?
   email              String?
@@ -43,9 +47,19 @@ model Organization {
   candidates Candidate[]
   placements Placement[]
   invoices   Invoice[]
+  payments   InvoicePayment[]
   interviews Interview[]
   activities Activity[]
   files      FileAsset[]
+  ledgerAccounts LedgerAccount[]
+  journalEntries JournalEntry[]
+  bankAccounts BankAccount[]
+  accountingPartners AccountingPartner[]
+  accountingSuppliers AccountingSupplier[]
+  accountingLoans AccountingLoan[]
+  accountingDocuments AccountingDocument[]
+  salarySlips SalarySlip[]
+  accountingPayments AccountingPayment[]
 }
 
 // A login. ADMIN and RECRUITER belong only to orgId. CLIENT additionally
@@ -64,6 +78,8 @@ model User {
   createdAt    DateTime     @default(now())
 
   candidatesHandled Candidate[] @relation("RecruiterCandidates")
+  reportTemplates   ReportTemplate[]
+  salarySlips SalarySlip[]
 
   @@index([orgId])
   @@index([clientId])
@@ -83,7 +99,9 @@ model Client {
   billingRate    Float     @default(0)
   useBins        Boolean   @default(false)
   ctcBins        Json      @default("[]")
-  paymentTerms   Int       @default(30)
+  paymentTerms   Int       @default(30) // days allowed to pay after invoice
+  invoiceTrigger String   @default("JOINING_DATE") // JOINING_DATE | DAYS_AFTER_JOINING
+  invoiceTriggerDays Int  @default(0)
   msaExpiry      String?
   msaFileId      String?   @unique
   msaFile        FileAsset? @relation("ClientMsa", fields: [msaFileId], references: [id])
@@ -95,8 +113,23 @@ model Client {
   placements Placement[]
   invoices   Invoice[]
   interviews Interview[]
+  pocs ClientPOC[]
 
   @@index([orgId])
+}
+
+model ClientPOC {
+  id          String   @id @default(cuid())
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name        String
+  designation String?
+  email       String?
+  phone       String?
+  isPrimary   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  jobs        Job[]
+  @@index([clientId])
 }
 
 // Uploaded binary files (CVs, MSAs, interview score sheets) live in their own
@@ -113,6 +146,7 @@ model FileAsset {
   createdAt DateTime @default(now())
 
   clientMsa      Client?     @relation("ClientMsa")
+  jobJd          Job?        @relation("JobJd")
   candidateCv    Candidate?  @relation("CandidateCv")
   candidateVideo Candidate?  @relation("CandidateVideo")
 
@@ -126,6 +160,8 @@ model Job {
   clientId           String
   client             Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   title              String
+  pocId              String?
+  poc                ClientPOC? @relation(fields: [pocId], references: [id], onDelete: SetNull)
   status             String   @default("Open")
   salaryMin          Int?
   salaryMax          Int?
@@ -142,6 +178,9 @@ model Job {
   postedByClient     Boolean  @default(false)
   assignedRecruiters String[] @default([])
   closureLog         Json     @default("[]")
+  jdFileId           String?  @unique
+  jdFile             FileAsset? @relation("JobJd", fields: [jdFileId], references: [id])
+  jdText             String?  @db.Text
   createdAt          String
 
   candidates  Candidate[]
@@ -168,8 +207,20 @@ model Candidate {
   role        String?
   status      String   @default("CV Submitted")
   aiScore     Int?
+  screeningScore Int?
+  screeningDetails Json?
+  cvText      String?  @db.Text
   tags        String[] @default([])
   notes       String?  @db.Text
+  currentCtc  Float?
+  yearsExperience Float?
+  expectedCtc Float?
+  noticePeriod String?
+  noticePeriodOther String?
+  lastWorkingDate String?
+  offerDoj String?
+  offeredCtc Float?
+  confirmedDoj String?
   isDuplicate Boolean  @default(false)
   cvFileId    String?  @unique
   cvFile      FileAsset? @relation("CandidateCv", fields: [cvFileId], references: [id])
@@ -197,11 +248,12 @@ model Placement {
   job           Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
   clientId      String
   client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  ctc           Int
+  ctc           Float
   billingType   String   @default("PERCENTAGE") // "PERCENTAGE" or "FLAT"
   billingRate   Float    // percentage (e.g. 8.33) if PERCENTAGE, flat fee in ₹ if FLAT
   fee           Float
   startDate     String
+  billRaiseDate String?
   placedAt      String
   invoiceStatus String   @default("Draft")
   feedback      String?  @db.Text
@@ -224,7 +276,7 @@ model Invoice {
   candidate      Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   jobId          String
   invoiceNo      String
-  ctc            Int
+  ctc            Float
   billingType    String    @default("PERCENTAGE") // "PERCENTAGE" or "FLAT"
   billingRate    Float     // percentage if PERCENTAGE, flat fee in ₹ if FLAT
   feeAmount      Float
@@ -243,7 +295,27 @@ model Invoice {
   clientGstin    String?
 
   @@index([orgId])
+  payments InvoicePayment[]
+
   @@index([clientId])
+}
+
+model InvoicePayment {
+  id            String   @id @default(cuid())
+  orgId         String
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoiceId     String
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount        Float
+  paymentDate   String
+  referenceNo   String
+  bankAccountId String?
+  notes         String?  @db.Text
+  createdById   String
+  createdAt     DateTime @default(now())
+
+  @@index([orgId])
+  @@index([invoiceId])
 }
 
 model Interview {
@@ -280,4 +352,211 @@ model Activity {
   createdAt   DateTime @default(now())
 
   @@index([orgId])
+}
+
+
+model ReportTemplate {
+  id        String   @id @default(cuid())
+  orgId     String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  kind      String
+  fields    Json
+  filters   Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orgId, userId])
+}
+
+
+// ── Accounting (tenant-scoped double-entry ledger) ────────────────────────────
+model LedgerAccount {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  code String
+  name String
+  type String // ASSET, LIABILITY, EQUITY, INCOME, EXPENSE
+  parentId String?
+  isSystem Boolean @default(false)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  journalLines JournalLine[]
+  @@unique([orgId, code])
+  @@index([orgId, type])
+}
+
+model JournalEntry {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  entryNo String
+  entryDate String
+  description String
+  sourceType String // MANUAL, EXPENSE, PURCHASE, SALE, RECEIPT, PAYMENT, PAYROLL, LOAN, TRANSFER
+  sourceId String?
+  status String @default("POSTED") // POSTED, VOID
+  createdById String
+  createdAt DateTime @default(now())
+  lines JournalLine[]
+  @@unique([orgId, entryNo])
+  @@index([orgId, entryDate])
+  @@index([orgId, sourceType, sourceId])
+}
+
+model JournalLine {
+  id String @id @default(cuid())
+  entryId String
+  entry JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId String
+  account LedgerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  debit Decimal @default(0) @db.Decimal(14,2)
+  credit Decimal @default(0) @db.Decimal(14,2)
+  narration String?
+  partyName String?
+  @@index([accountId])
+}
+
+model BankAccount {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name String
+  bankName String
+  accountNumberMasked String?
+  ifsc String?
+  openingBalance Decimal @default(0) @db.Decimal(14,2)
+  ledgerAccountCode String?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  transactions BankTransaction[]
+  @@index([orgId])
+}
+
+model BankTransaction {
+  id String @id @default(cuid())
+  orgId String
+  bankAccountId String
+  bankAccount BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+  txnDate String
+  description String
+  reference String?
+  amount Decimal @db.Decimal(14,2) // positive=inflow, negative=outflow
+  source String @default("MANUAL") // MANUAL or STATEMENT
+  reconciled Boolean @default(false)
+  journalEntryId String?
+  createdAt DateTime @default(now())
+  @@index([orgId, txnDate])
+  @@index([bankAccountId, reconciled])
+}
+
+model AccountingPartner {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name String
+  pan String?
+  email String?
+  accountCode String?
+  drawingsAccountCode String?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  @@unique([orgId, accountCode])
+  @@unique([orgId, drawingsAccountCode])
+  @@index([orgId])
+}
+
+model AccountingSupplier {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name String
+  gstin String?
+  stateCode String?
+  address String? @db.Text
+  accountCode String?
+  createdAt DateTime @default(now())
+  @@index([orgId])
+}
+
+model AccountingDocument {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  docType String // EXPENSE, PURCHASE, LOAN, CAPITAL, PAYROLL
+  docNo String
+  docDate String
+  partyName String?
+  description String
+  taxableAmount Decimal @db.Decimal(14,2)
+  cgst Decimal @default(0) @db.Decimal(14,2)
+  sgst Decimal @default(0) @db.Decimal(14,2)
+  igst Decimal @default(0) @db.Decimal(14,2)
+  totalAmount Decimal @db.Decimal(14,2)
+  paidAmount Decimal @default(0) @db.Decimal(14,2)
+  itcEligible Boolean @default(true)
+  paymentMode String? // BANK, CASH, CREDIT
+  bankAccountId String?
+  expenseAccountId String?
+  status String @default("POSTED")
+  journalEntryId String?
+  supplierId String?
+  metadata Json @default("{}")
+  payments AccountingPayment[]
+  createdById String
+  createdAt DateTime @default(now())
+  @@index([orgId, docType, docDate])
+}
+
+model SalarySlip {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month String // YYYY-MM
+  basic Decimal @default(0) @db.Decimal(14,2)
+  allowances Decimal @default(0) @db.Decimal(14,2)
+  deductions Decimal @default(0) @db.Decimal(14,2)
+  netPay Decimal @db.Decimal(14,2)
+  paidDate String?
+  status String @default("DRAFT") // DRAFT, PAID
+  journalEntryId String?
+  bankAccountId String?
+  createdAt DateTime @default(now())
+  @@unique([orgId, userId, month])
+  @@index([orgId, month])
+}
+
+model AccountingLoan {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lenderName String
+  loanType String @default("TERM_LOAN")
+  accountCode String
+  reference String?
+  startDate String?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  @@unique([orgId, accountCode])
+  @@index([orgId])
+}
+
+model AccountingPayment {
+  id String @id @default(cuid())
+  orgId String
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  documentId String
+  document AccountingDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  amount Decimal @db.Decimal(14,2)
+  paymentDate String
+  reference String?
+  bankAccountId String?
+  journalEntryId String?
+  createdAt DateTime @default(now())
+  @@index([orgId, paymentDate])
+  @@index([documentId])
 }

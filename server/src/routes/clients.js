@@ -13,13 +13,14 @@ router.get("/", async (req, res) => {
       : null;
     return res.json(c ? [c] : []);
   }
-  const clients = await prisma.client.findMany({ where: { orgId: req.user.orgId }, orderBy: { name: "asc" } });
+  const clients = await prisma.client.findMany({ where: { orgId: req.user.orgId }, include: { pocs: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }] } }, orderBy: { name: "asc" } });
   res.json(clients);
 });
 
 router.post("/", requireRole("ADMIN"), async (req, res) => {
   const b = req.body || {};
   if (!b.name) return res.status(400).json({ error: "Client name is required" });
+  const pocs = Array.isArray(b.pocs) ? b.pocs.filter(p => p?.name?.trim()) : [];
   const c = await prisma.client.create({
     data: {
       orgId: req.user.orgId,
@@ -34,8 +35,11 @@ router.post("/", requireRole("ADMIN"), async (req, res) => {
       useBins: !!b.useBins,
       ctcBins: b.ctcBins || [],
       paymentTerms: Number(b.paymentTerms) || 30,
+      invoiceTrigger: b.invoiceTrigger === "DAYS_AFTER_JOINING" ? "DAYS_AFTER_JOINING" : "JOINING_DATE",
+      invoiceTriggerDays: Math.max(0, Number(b.invoiceTriggerDays) || 0),
       msaExpiry: b.msaExpiry || null,
-    },
+      pocs: { create: pocs.map((p, i) => ({ name: p.name.trim(), designation: p.designation || null, email: p.email || null, phone: p.phone || null, isPrimary: !!p.isPrimary || (i === 0 && !pocs.some(x => x.isPrimary)) })) },
+    }, include: { pocs: true },
   });
   res.status(201).json(c);
 });
@@ -44,6 +48,7 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
   const b = req.body || {};
   const existing = await prisma.client.findFirst({ where: { id: req.params.id, orgId: req.user.orgId } });
   if (!existing) return res.status(404).json({ error: "Client not found" });
+  const pocs = Array.isArray(b.pocs) ? b.pocs.filter(p => p?.name?.trim()) : null;
   const c = await prisma.client.update({
     where: { id: existing.id },
     data: {
@@ -58,8 +63,11 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
       useBins: !!b.useBins,
       ctcBins: b.ctcBins || [],
       paymentTerms: Number(b.paymentTerms) || 30,
+      invoiceTrigger: b.invoiceTrigger === "DAYS_AFTER_JOINING" ? "DAYS_AFTER_JOINING" : "JOINING_DATE",
+      invoiceTriggerDays: Math.max(0, Number(b.invoiceTriggerDays) || 0),
       msaExpiry: b.msaExpiry || null,
-    },
+      ...(pocs ? { pocs: { deleteMany: { id: { notIn: pocs.filter(p => p.id).map(p => p.id) } }, update: pocs.filter(p => p.id).map((p, i) => ({ where: { id: p.id }, data: { name: p.name.trim(), designation: p.designation || null, email: p.email || null, phone: p.phone || null, isPrimary: !!p.isPrimary || (i === 0 && !pocs.some(x => x.isPrimary)) } })), create: pocs.filter(p => !p.id).map((p, i) => ({ name: p.name.trim(), designation: p.designation || null, email: p.email || null, phone: p.phone || null, isPrimary: !!p.isPrimary || (i === 0 && !pocs.some(x => x.isPrimary)) })) } } : {}),
+    }, include: { pocs: true },
   });
   res.json(c);
 });

@@ -1,72 +1,141 @@
-// Creates one demo organization with an admin, a recruiter, two clients (one
-// same-state, one different-state, so you can see both CGST+SGST and IGST
-// invoices), a couple of jobs and candidates. Run with `npm run seed`.
-// Prints the generated login credentials to the console — nothing is ever
-// hard-coded into the app itself or shown on a login screen.
+// Creates fictional demo records only in the pinned staging Neon branch.
+// Requires explicit staging gates and a separate staging connection string.
 const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
-const prisma = new PrismaClient();
 
-function todayStr() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+const EXPECTED_PROJECT_ID = "spring-cell-08929895";
+const EXPECTED_BRANCH_ID = "br-curly-cake-bi7r6h55";
+const EXPECTED_DATABASE_HOST = "ep-restless-leaf-biby3cfe.c-5.ap-southeast-1.aws.neon.tech";
+const EXPECTED_DATABASE_NAME = "neondb";
+
+function getStagingConfig() {
+  if (process.env.SEED_ENVIRONMENT !== "staging") throw new Error("Seed blocked: SEED_ENVIRONMENT must be staging.");
+  if (process.env.ALLOW_DEMO_SEED !== "true") throw new Error("Seed blocked: set ALLOW_DEMO_SEED=true to explicitly allow demo data.");
+  if (process.env.STAGING_NEON_PROJECT_ID !== EXPECTED_PROJECT_ID) throw new Error("Seed blocked: staging project ID does not match the approved project.");
+  if (process.env.STAGING_NEON_BRANCH_ID !== EXPECTED_BRANCH_ID) throw new Error("Seed blocked: staging branch ID does not match the approved branch.");
+
+  const rawUrl = process.env.STAGING_DATABASE_URL;
+  if (!rawUrl) throw new Error("Seed blocked: STAGING_DATABASE_URL is required; DATABASE_URL is never used by this script.");
+  const url = new URL(rawUrl);
+  if (url.protocol !== "postgresql:" && url.protocol !== "postgres:") throw new Error("Seed blocked: only PostgreSQL URLs are accepted.");
+  if (url.hostname !== EXPECTED_DATABASE_HOST || process.env.STAGING_DATABASE_HOST !== EXPECTED_DATABASE_HOST) {
+    throw new Error("Seed blocked: database host is not the pinned staging endpoint.");
+  }
+  if (url.pathname.replace(/^\//, "") !== EXPECTED_DATABASE_NAME) throw new Error("Seed blocked: database name must be neondb.");
+  if (!url.searchParams.has("sslmode")) throw new Error("Seed blocked: staging connection must specify sslmode.");
+  const password = process.env.SEED_ADMIN_PASSWORD;
+  if (!password || password.length < 16) throw new Error("Seed blocked: provide a staging-only SEED_ADMIN_PASSWORD of at least 16 characters.");
+  return { url: rawUrl, password };
 }
 
 async function main() {
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD || "ChangeMe123!";
-  const passwordHash = await bcrypt.hash(adminPassword, 12);
+  const { url, password } = getStagingConfig();
+  // Explicit datasource override ensures DATABASE_URL cannot redirect this script.
+  const prisma = new PrismaClient({ datasources: { db: { url } } });
+  try {
+    const existingOrganizations = await prisma.organization.count();
+    if (existingOrganizations > 0) {
+      throw new Error("Seed blocked: staging already contains an organization. Refusing to add duplicate demo tenants.");
+    }
 
-  const org = await prisma.organization.create({
-    data: {
-      name: "Closure Point",
-      gstin: "27AABCC1234A1Z5", // Maharashtra (27)
-      pan: "AABCC1234A",
-      address: "12th Floor, BKC, Mumbai - 400051",
-      email: "accounts@closurepoint.in",
-      phone: "+91 22 4000 1000",
-      bank: "HDFC Bank",
-      accountNo: "50100123456789",
-      ifsc: "HDFC0000123",
-    },
-  });
+    const passwordHash = await bcrypt.hash(password, 12);
+    await prisma.$transaction(async (tx) => {
+      const org = await tx.organization.create({
+        data: {
+          name: "Demo Recruitment Workspace (Staging)",
+          gstStateCode: "33",
+          gstStateName: "Tamil Nadu",
+          gstRegistrationType: "REGULAR",
+        },
+      });
 
-  const admin = await prisma.user.create({
-    data: { orgId: org.id, role: "ADMIN", name: "Demo Admin", email: "admin@closurepoint.in", passwordHash },
-  });
+      const client = await tx.client.create({
+        data: {
+          orgId: org.id,
+          name: "Example Technology Client",
+          contact: "Alex Example",
+          email: "client-contact@example.com",
+          industry: "Technology",
+          billingRate: 8.33,
+          paymentTerms: 30,
+        },
+      });
 
-  const recruiter = await prisma.user.create({
-    data: { orgId: org.id, role: "RECRUITER", name: "Preethi Sundaram", email: "preethi@closurepoint.in", passwordHash },
-  });
+      const admin = await tx.user.create({
+        data: {
+          orgId: org.id,
+          role: "ADMIN",
+          name: "Staging Admin",
+          email: "admin@demo.example",
+          passwordHash,
+        },
+      });
 
-  // Same state as org (Maharashtra, code 27) -> should invoice CGST+SGST
-  const nexus = await prisma.client.create({
-    data: { orgId: org.id, name: "Nexus Tech", contact: "Ravi Kumar", email: "ravi@nexustech.in", industry: "Technology", gstin: "27AAACN1234B1Z1", billingRate: 8.33, paymentTerms: 30 },
-  });
-  // Different state (Karnataka, code 29) -> should invoice IGST
-  const greenbridge = await prisma.client.create({
-    data: { orgId: org.id, name: "GreenBridge Capital", contact: "Meena Iyer", email: "meena@greenbridge.in", industry: "Finance", gstin: "29AABCG5678B1Z3", billingRate: 10, paymentTerms: 45 },
-  });
+      const recruiter = await tx.user.create({
+        data: {
+          orgId: org.id,
+          role: "RECRUITER",
+          name: "Demo Recruiter",
+          email: "recruiter@demo.example",
+          passwordHash,
+        },
+      });
 
-  await prisma.client.update({ where: { id: nexus.id }, data: { users: { create: { orgId: org.id, role: "CLIENT", name: "Ravi Kumar", email: "ravi@nexustech.in", passwordHash } } } });
+      await tx.user.create({
+        data: {
+          orgId: org.id,
+          role: "CLIENT",
+          clientId: client.id,
+          name: "Example Client User",
+          email: "client@demo.example",
+          passwordHash,
+        },
+      });
 
-  const job1 = await prisma.job.create({
-    data: { orgId: org.id, clientId: nexus.id, title: "Senior Frontend Engineer", location: "Bangalore", openPositions: 3, workMode: "Hybrid", skills: "React,TypeScript,Node.js", assignedRecruiters: [recruiter.id], createdAt: todayStr() },
-  });
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+      const job = await tx.job.create({
+        data: {
+          orgId: org.id,
+          clientId: client.id,
+          title: "Senior Software Engineer (Demo)",
+          location: "Coimbatore",
+          workMode: "Hybrid",
+          openPositions: 2,
+          skills: "JavaScript, React, Node.js",
+          assignedRecruiters: [recruiter.id],
+          createdAt: today,
+        },
+      });
 
-  await prisma.candidate.create({
-    data: { orgId: org.id, clientId: nexus.id, jobId: job1.id, recruiterId: recruiter.id, name: "Ananya Rao", email: "ananya.rao@example.com", phone: "9876500001", role: "Senior Frontend Engineer", status: "Interview", aiScore: 82, tags: ["React", "TypeScript"], createdAt: todayStr() },
-  });
+      await tx.candidate.create({
+        data: {
+          orgId: org.id,
+          clientId: client.id,
+          jobId: job.id,
+          recruiterId: recruiter.id,
+          name: "Jordan Example",
+          email: "jordan.candidate@example.com",
+          role: job.title,
+          status: "CV Submitted",
+          yearsExperience: 6,
+          tags: ["React", "Node.js"],
+          createdAt: today,
+        },
+      });
 
-  console.log("\nSeed complete.\n");
-  console.log("Organization:", org.name);
-  console.log("Admin login:      admin@closurepoint.in /", adminPassword);
-  console.log("Recruiter login:  preethi@closurepoint.in /", adminPassword);
-  console.log("Client login:     ravi@nexustech.in /", adminPassword);
-  console.log("\n(Change these passwords after first login.)\n");
+      // Deliberately do not log passwords or connection details.
+      console.log("Staging demo seed completed:", {
+        organization: org.name,
+        accounts: [admin.email, "recruiter@demo.example", "client@demo.example"],
+        demoPasswordConfigured: true,
+      });
+    });
+  } finally {
+    await prisma.$disconnect();
+  }
 }
 
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+main().catch((error) => {
+  console.error("Staging demo seed failed:", error.message);
+  process.exit(1);
+});

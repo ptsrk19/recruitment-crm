@@ -5,7 +5,7 @@ import { fmtDate, daysBetween, todayStr, fmtL, INR } from "../../utils/format";
 import { Btn, Field, Input, Sel, Modal, Tag, Empty } from "../../components/ui";
 import Icon from "../../components/Icon";
 
-const defaults = { name: "", contact: "", email: "", phone: "", industry: "", gstin: "", billingRate: "8.33", paymentTerms: "30", useBins: false, ctcBins: [], billingAddress: "", msaExpiry: "" };
+const defaults = { name: "", contact: "", email: "", phone: "", pocs: [], industry: "", gstin: "", billingRate: "8.33", paymentTerms: "30", useBins: false, ctcBins: [], billingAddress: "", msaExpiry: "", invoiceTrigger: "JOINING_DATE", invoiceTriggerDays: "0" };
 
 export default function AdminClients() {
   const toast = useToast();
@@ -50,6 +50,9 @@ export default function AdminClients() {
     setForm({ ...form, ctcBins: bins });
   };
   const removeBin = (i) => setForm({ ...form, ctcBins: form.ctcBins.filter((_, idx) => idx !== i) });
+  const addPoc = () => setForm({ ...form, pocs: [...(form.pocs || []), { name: "", designation: "", email: "", phone: "", isPrimary: !(form.pocs || []).length }] });
+  const updatePoc = (i, key, value) => setForm({ ...form, pocs: form.pocs.map((p, idx) => idx === i ? { ...p, [key]: value } : (key === "isPrimary" && value ? { ...p, isPrimary: false } : p)) });
+  const removePoc = (i) => setForm({ ...form, pocs: form.pocs.filter((_, idx) => idx !== i) });
 
   return (
     <div>
@@ -78,12 +81,12 @@ export default function AdminClients() {
                       <span style={{ fontSize: 11, fontWeight: 600, color: msaColor, background: msaColor + "18", padding: "2px 8px", borderRadius: 99 }}>MSA: {msaStatus}</span>
                     </div>
                     <p style={{ margin: "0 0 4px", fontSize: 13, color: "#555" }}>
-                      {c.contact} · {c.email} · {c.phone}
+                      {(c.pocs?.length ? `${c.pocs.length} POC${c.pocs.length === 1 ? "" : "s"} · ${c.pocs.map(p => p.name).join(", ")}` : [c.contact, c.email, c.phone].filter(Boolean).join(" · "))}
                     </p>
                     <div style={{ display: "flex", gap: 14, fontSize: 12, color: "#888", flexWrap: "wrap" }}>
                       {c.useBins && c.ctcBins?.length > 0 ? (
                         <span>
-                          Billing: <strong style={{ color: "#6366F1" }}>CTC Slab ({c.ctcBins.length} tiers)</strong>
+                          Billing: <strong style={{ color: "#356A8A" }}>CTC Slab ({c.ctcBins.length} tiers)</strong>
                         </span>
                       ) : (
                         <span>
@@ -100,7 +103,7 @@ export default function AdminClients() {
                     {c.useBins && c.ctcBins?.length > 0 && (
                       <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
                         {[...c.ctcBins].sort((a, b) => Number(a.ctcMin) - Number(b.ctcMin)).map((bin, i) => (
-                          <span key={i} style={{ fontSize: 11, background: "#EEF2FF", color: "#4338CA", padding: "2px 8px", borderRadius: 99, fontWeight: 600 }}>
+                          <span key={i} style={{ fontSize: 11, background: "#EAF1F6", color: "#294F6B", padding: "2px 8px", borderRadius: 99, fontWeight: 600 }}>
                             {bin.ctcMax ? `${fmtL(bin.ctcMin)}–${fmtL(bin.ctcMax)}` : `${fmtL(bin.ctcMin)}+`} → {bin.type === "FLAT" ? INR(bin.value) : `${bin.value}%`}
                           </span>
                         ))}
@@ -108,7 +111,7 @@ export default function AdminClients() {
                     )}
                   </div>
                   <div style={{ display: "flex", gap: 4 }}>
-                    <button onClick={() => { setForm({ ...c }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366F1", padding: 4 }}>
+                    <button onClick={() => { setForm({ ...c }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#356A8A", padding: 4 }}>
                       <Icon name="edit" size={15} />
                     </button>
                     <button onClick={() => del(c.id)} style={{ border: "none", background: "none", cursor: "pointer", color: "#EF4444", padding: 4 }}>
@@ -117,7 +120,7 @@ export default function AdminClients() {
                   </div>
                 </div>
                 <div style={{ borderTop: "1px solid #F5F5F5", paddingTop: 10, display: "flex", justifyContent: "flex-end" }}>
-                  <button onClick={() => setCredModal(c)} style={{ fontSize: 11, border: "1px solid #E5E7EB", background: "none", cursor: "pointer", color: "#6366F1", padding: "4px 10px", borderRadius: 6, fontWeight: 600 }}>
+                  <button onClick={() => setCredModal(c)} style={{ fontSize: 11, border: "1px solid #E5E7EB", background: "none", cursor: "pointer", color: "#356A8A", padding: "4px 10px", borderRadius: 6, fontWeight: 600 }}>
                     Set / Reset Portal Access
                   </button>
                 </div>
@@ -139,7 +142,24 @@ export default function AdminClients() {
             <Field label="Payment Terms (days)"><Input type="number" value={form.paymentTerms || ""} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} /></Field>
             <Field label="MSA Expiry"><Input type="date" value={form.msaExpiry || ""} onChange={(e) => setForm({ ...form, msaExpiry: e.target.value })} /></Field>
           </div>
+          <div style={{ margin: "12px 0", padding: 12, border: "1px solid #E5E7EB", borderRadius: 8 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}><strong style={{ fontSize: 13 }}>Points of Contact (POCs)</strong><Btn small variant="secondary" onClick={addPoc}><Icon name="plus" size={12} />Add POC</Btn></div>
+            {(form.pocs || []).map((p, i) => <div key={i} style={{ borderTop: "1px solid #F0F0F0", paddingTop: 10, marginTop: 10 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}><Field label="Name"><Input value={p.name || ""} onChange={e => updatePoc(i, "name", e.target.value)} /></Field><Field label="Designation"><Input value={p.designation || ""} onChange={e => updatePoc(i, "designation", e.target.value)} placeholder="e.g. HR Manager" /></Field><Field label="Email"><Input type="email" value={p.email || ""} onChange={e => updatePoc(i, "email", e.target.value)} /></Field><Field label="Phone"><Input value={p.phone || ""} onChange={e => updatePoc(i, "phone", e.target.value)} /></Field></div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><label style={{ fontSize: 12 }}><input type="radio" checked={!!p.isPrimary} onChange={() => updatePoc(i, "isPrimary", true)} /> Primary contact</label><button onClick={() => removePoc(i)} style={{ border: 0, background: "none", color: "#DC2626", cursor: "pointer" }}>Remove</button></div>
+            </div>)}
+            {!form.pocs?.length && <p style={{ fontSize: 12, color: "#888", margin: 0 }}>Add multiple contacts for this client. Select the relevant POC separately for each job.</p>}
+          </div>
           <Field label="Billing Address"><Input value={form.billingAddress || ""} onChange={(e) => setForm({ ...form, billingAddress: e.target.value })} /></Field>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <Field label="MSA Invoice Raise Timing">
+              <Sel value={form.invoiceTrigger || "JOINING_DATE"} onChange={(e) => setForm({ ...form, invoiceTrigger: e.target.value })}>
+                <option value="JOINING_DATE">On date of joining</option>
+                <option value="DAYS_AFTER_JOINING">Days after joining</option>
+              </Sel>
+            </Field>
+            {form.invoiceTrigger === "DAYS_AFTER_JOINING" && <Field label="Days after joining"><Input type="number" min="0" value={form.invoiceTriggerDays ?? "0"} onChange={(e) => setForm({ ...form, invoiceTriggerDays: e.target.value })} /></Field>}
+          </div>
 
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 12, cursor: "pointer" }}>
             <input type="checkbox" checked={!!form.useBins} onChange={(e) => setForm({ ...form, useBins: e.target.checked })} />
@@ -205,7 +225,7 @@ function PortalCredModal({ client, onClose, toast }) {
 
   return (
     <Modal title={`Portal Access — ${client.name}`} onClose={onClose}>
-      <div style={{ background: "#FEF3C7", borderRadius: 8, padding: "8px 12px", marginBottom: 14, fontSize: 12, color: "#78350F" }}>
+      <div style={{ background: "#EAF1F6", borderRadius: 8, padding: "8px 12px", marginBottom: 14, fontSize: 12, color: "#78350F" }}>
         Set a password and share it with the client through a secure channel (not email in plain text). It will not be shown here again.
       </div>
       <Field label="Contact Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>

@@ -14,36 +14,7 @@ router.get("/", async (req, res) => {
 });
 
 router.post("/", async (req, res) => {
-  const b = req.body || {};
-  if (!b.candidateId || !b.jobId || !b.clientId) return res.status(400).json({ error: "Candidate, job and client are required" });
-  const ctc = Number(b.ctc);
-  if (!ctc || ctc <= 0) return res.status(400).json({ error: "Please enter a valid CTC amount" });
-
-  const client = await prisma.client.findFirst({ where: { id: b.clientId, orgId: req.user.orgId } });
-  if (!client) return res.status(404).json({ error: "Client not found" });
-
-  const { fee, billingType, billingRate } = computeFee(client, ctc);
-  const placement = await prisma.placement.create({
-    data: {
-      orgId: req.user.orgId,
-      candidateId: b.candidateId,
-      jobId: b.jobId,
-      clientId: b.clientId,
-      ctc,
-      billingType,
-      billingRate,
-      fee,
-      startDate: b.startDate || todayStr(),
-      placedAt: todayStr(),
-      feedback: b.feedback || null,
-    },
-  });
-  await prisma.candidate.update({ where: { id: b.candidateId }, data: { status: "Placed" } });
-  const cand = await prisma.candidate.findUnique({ where: { id: b.candidateId } });
-  await prisma.activity.create({
-    data: { orgId: req.user.orgId, type: "Placed", candidateId: b.candidateId, jobId: b.jobId, date: todayStr(), note: `${cand?.name || "Candidate"} placed at ${client.name} — CTC ${ctc}, Fee ${fee.toFixed(0)}` },
-  });
-  res.status(201).json(placement);
+  return res.status(410).json({ error: "Manual placement creation is disabled. Update the candidate status to Placed and provide confirmed DOJ and offered CTC; the placement will be created automatically." });
 });
 
 router.put("/:id", async (req, res) => {
@@ -55,7 +26,7 @@ router.put("/:id", async (req, res) => {
   const { fee, billingType, billingRate } = computeFee(client, ctc);
   const placement = await prisma.placement.update({
     where: { id: existing.id },
-    data: { ctc, billingType, billingRate, fee, startDate: b.startDate ?? existing.startDate, feedback: b.feedback ?? existing.feedback },
+    data: { ctc, billingType, billingRate, fee, startDate: b.startDate ?? existing.startDate, billRaiseDate: client.invoiceTrigger === "DAYS_AFTER_JOINING" ? addDays(b.startDate ?? existing.startDate, Math.max(0, Number(client.invoiceTriggerDays) || 0)) : (b.startDate ?? existing.startDate), feedback: b.feedback ?? existing.feedback },
   });
   res.json(placement);
 });
@@ -76,6 +47,7 @@ router.post("/:id/generate-invoice", async (req, res) => {
   if (!placement) return res.status(404).json({ error: "Placement not found" });
   if (placement.invoice) return res.status(409).json({ error: "An invoice already exists for this placement" });
   if (!placement.ctc || placement.ctc <= 0) return res.status(400).json({ error: "CTC must be set before generating an invoice" });
+  if (placement.billRaiseDate && placement.billRaiseDate > todayStr()) return res.status(409).json({ error: `Invoice can be raised on ${placement.billRaiseDate} as per the client MSA.` });
 
   const client = await prisma.client.findFirst({ where: { id: placement.clientId, orgId: req.user.orgId } });
   const org = await prisma.organization.findUnique({ where: { id: req.user.orgId } });

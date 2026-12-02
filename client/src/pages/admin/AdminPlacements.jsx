@@ -5,7 +5,6 @@ import { todayStr, fmtDate, fmtL, INR, getInvoiceAge } from "../../utils/format"
 import { Btn, Field, Input, Sel, Textarea, Modal, Badge, Avatar, Stat, Empty } from "../../components/ui";
 import Icon from "../../components/Icon";
 
-const defaults = { candidateId: "", jobId: "", clientId: "", startDate: todayStr(), ctc: "", feedback: "" };
 
 export default function AdminPlacements() {
   const toast = useToast();
@@ -14,9 +13,10 @@ export default function AdminPlacements() {
   const [candidates, setCandidates] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [clients, setClients] = useState([]);
-  const [modal, setModal] = useState(null);
-  const [form, setForm] = useState({});
+  const [bankAccounts,setBankAccounts]=useState([]);
   const [invModal, setInvModal] = useState(null);
+  const [paymentModal, setPaymentModal] = useState(null);
+  const [paymentForm, setPaymentForm] = useState({ amount: "", paymentDate: todayStr(), referenceNo: "", notes: "", bankAccountId: "" });
   const [invForm, setInvForm] = useState({});
 
   const load = () => {
@@ -25,21 +25,9 @@ export default function AdminPlacements() {
     api.get("/candidates").then((res) => setCandidates(res.data));
     api.get("/jobs").then((res) => setJobs(res.data));
     api.get("/clients").then((res) => setClients(res.data));
+    api.get("/accounting/bootstrap").then((res)=>setBankAccounts(res.data.banks||[])).catch(()=>{});
   };
   useEffect(load, []);
-
-  const save = async () => {
-    if (!form.candidateId || !form.jobId || !form.clientId) return toast("Candidate, job and client are required", "error");
-    try {
-      if (modal === "add") await api.post("/placements", form);
-      else await api.put(`/placements/${form.id}`, form);
-      toast(modal === "add" ? "Placement recorded" : "Placement updated");
-      setModal(null);
-      load();
-    } catch (e) {
-      toast(e.message, "error");
-    }
-  };
 
   const genInvoice = async (p) => {
     try {
@@ -79,6 +67,10 @@ export default function AdminPlacements() {
       toast(e.message, "error");
     }
   };
+  const recordPayment = async () => {
+    try { await api.post(`/invoices/${paymentModal.id}/payments`, paymentForm); toast("Payment recorded"); setPaymentModal(null); setPaymentForm({ amount: "", paymentDate: todayStr(), referenceNo: "", notes: "", bankAccountId: "" }); load(); }
+    catch(e) { toast(e.message, "error"); }
+  };
   const deleteInvoice = async (inv) => {
     if (!confirm(`Delete invoice ${inv.invoiceNo}?`)) return;
     await api.delete(`/invoices/${inv.id}`);
@@ -93,12 +85,12 @@ export default function AdminPlacements() {
         <Stat label="Collected" value={INR(totalCollected)} color="#059669" />
         <Stat label="Outstanding" value={INR(outstanding)} color="#3B82F6" />
         <Stat label="Overdue" value={INR(overdue)} color="#DC2626" warn={overdue > 0} />
-        <Stat label="Total Invoices" value={invoices.length} color="#6366F1" />
+        <Stat label="Total Invoices" value={invoices.length} color="#356A8A" />
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
         <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Placements</h3>
-        <Btn small onClick={() => { setForm(defaults); setModal("add"); }}><Icon name="plus" size={13} />Record Placement</Btn>
+        <span style={{ fontSize: 11, color: "#888" }}>Placements are created automatically when a candidate is marked Placed</span>
       </div>
 
       {placements.length === 0 ? (
@@ -121,11 +113,11 @@ export default function AdminPlacements() {
                       <Badge text={p.invoiceStatus} />
                     </div>
                     <p style={{ margin: 0, fontSize: 13, color: "#666" }}>
-                      {cl?.name} · Start: {fmtDate(p.startDate)} · CTC: {fmtL(p.ctc || 0)} · Fee: {fmtL(p.fee || 0)}
+                      {cl?.name} · DOJ: {fmtDate(p.startDate)} · Bill raise: {fmtDate(p.billRaiseDate || p.startDate)} · CTC: {fmtL(p.ctc || 0)} · Fee: {fmtL(p.fee || 0)}
                     </p>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                    {!p.invoice && (
+                    {!p.invoice && (!p.billRaiseDate || p.billRaiseDate <= today) && (
                       <Btn small variant="secondary" onClick={() => genInvoice(p)}>
                         <Icon name="invoices" size={13} />Generate Invoice
                       </Btn>
@@ -153,7 +145,7 @@ export default function AdminPlacements() {
                     <span style={{ fontWeight: 700 }}>{inv.invoiceNo}</span>
                     <Badge text={inv.status} />
                     <span style={{ fontSize: 10, color: "#888" }}>{inv.taxType === "IGST" ? "IGST (inter-state)" : "CGST+SGST (intra-state)"}</span>
-                    <span style={{ fontSize: 10, color: "#6366F1", background: "#EEF2FF", padding: "1px 7px", borderRadius: 99, fontWeight: 700 }}>
+                    <span style={{ fontSize: 10, color: "#356A8A", background: "#EAF1F6", padding: "1px 7px", borderRadius: 99, fontWeight: 700 }}>
                       {inv.billingType === "FLAT" ? `Flat ${INR(inv.billingRate || 0)}` : `${inv.billingRate || 0}%`}
                     </span>
                   </div>
@@ -168,9 +160,11 @@ export default function AdminPlacements() {
                   </div>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  <p style={{ margin: "0 0 8px", fontWeight: 800, fontSize: 18 }}>{INR(inv.totalAmount || 0)}</p>
+                  <p style={{ margin: "0 0 4px", fontWeight: 800, fontSize: 18 }}>{INR(inv.totalAmount || 0)}</p>
+                  <p style={{ margin: "0 0 8px", fontSize: 11, color: "#666" }}>Received: {INR((inv.payments||[]).reduce((a,p)=>a+p.amount,0))} · Balance: {INR(Math.max(0,(inv.totalAmount||0)-(inv.payments||[]).reduce((a,p)=>a+p.amount,0)))}</p>
                   <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
                     <Btn small variant="secondary" onClick={() => { setInvForm({ ...inv }); setInvModal(inv.id); }}>Edit</Btn>
+                    {inv.status !== "Paid" && <Btn small variant="green" onClick={() => { const received=(inv.payments||[]).reduce((a,p)=>a+p.amount,0); setPaymentForm({amount:String(Math.max(0,inv.totalAmount-received)),paymentDate:todayStr(),referenceNo:"",notes:"",bankAccountId:""}); setPaymentModal(inv); }}>Add Payment</Btn>}
                     {!inv.published && <Btn small variant="green" onClick={() => publish(inv)}>Publish</Btn>}
                     <Btn small variant="blue" onClick={() => window.open(`${api.defaults.baseURL}/invoices/${inv.id}/html?token=${encodeURIComponent(localStorage.getItem("token"))}`, "_blank")}>Print</Btn>
                     <Btn small variant="danger" onClick={() => deleteInvoice(inv)}>Delete</Btn>
@@ -182,41 +176,21 @@ export default function AdminPlacements() {
         </div>
       )}
 
-      {modal && (
-        <Modal title={modal === "add" ? "Record Placement" : "Edit Placement"} onClose={() => setModal(null)}>
-          <Field label="Candidate">
-            <Sel value={form.candidateId || ""} onChange={(e) => setForm({ ...form, candidateId: e.target.value })}>
-              <option value="">Select…</option>
-              {candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Sel>
-          </Field>
-          <Field label="Job">
-            <Sel value={form.jobId || ""} onChange={(e) => { const j = jobs.find((j) => j.id === e.target.value); setForm({ ...form, jobId: e.target.value, clientId: j?.clientId || form.clientId }); }}>
-              <option value="">Select…</option>
-              {jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
-            </Sel>
-          </Field>
-          <Field label="Client">
-            <Sel value={form.clientId || ""} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
-              <option value="">Select…</option>
-              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Sel>
-          </Field>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <Field label="Start Date"><Input type="date" value={form.startDate || ""} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></Field>
-            <Field label="CTC (₹)"><Input type="number" value={form.ctc || ""} onChange={(e) => setForm({ ...form, ctc: e.target.value })} /></Field>
-          </div>
-          <Field label="Feedback"><Textarea value={form.feedback || ""} onChange={(e) => setForm({ ...form, feedback: e.target.value })} /></Field>
-          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-            <Btn variant="secondary" onClick={() => setModal(null)}>Cancel</Btn>
-            <Btn onClick={save}>{modal === "add" ? "Record" : "Save"}</Btn>
-          </div>
+      {paymentModal && (
+        <Modal title={`Record Payment · ${paymentModal.invoiceNo}`} onClose={() => setPaymentModal(null)}>
+          <p style={{fontSize:12,color:"#666"}}>Invoice total: {INR(paymentModal.totalAmount)} · Enter the amount received against this invoice.</p>
+          <Field label="Payment Amount (₹)"><Input type="number" min="0.01" step="0.01" value={paymentForm.amount} onChange={e=>setPaymentForm({...paymentForm,amount:e.target.value})}/></Field>
+          <Field label="Payment Date"><Input type="date" value={paymentForm.paymentDate} onChange={e=>setPaymentForm({...paymentForm,paymentDate:e.target.value})}/></Field>
+          <Field label="Bank account (leave blank for cash)"><Sel value={paymentForm.bankAccountId||""} onChange={e=>setPaymentForm({...paymentForm,bankAccountId:e.target.value})}><option value="">Cash / other non-bank receipt</option>{bankAccounts.map(b=><option key={b.id} value={b.id}>{b.name} · {b.bankName}</option>)}</Sel></Field><Field label="Reference Number / UTR"><Input value={paymentForm.referenceNo} onChange={e=>setPaymentForm({...paymentForm,referenceNo:e.target.value})}/></Field>
+          <Field label="Notes (optional)"><Textarea value={paymentForm.notes} onChange={e=>setPaymentForm({...paymentForm,notes:e.target.value})}/></Field>
+          <div style={{display:"flex",justifyContent:"flex-end",gap:8}}><Btn variant="secondary" onClick={()=>setPaymentModal(null)}>Cancel</Btn><Btn onClick={recordPayment}>Save Payment</Btn></div>
         </Modal>
       )}
-
       {invModal && (
         <Modal title={`Edit Invoice ${invForm.invoiceNo}`} onClose={() => setInvModal(null)}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <Field label="Invoice Number"><Input value={invForm.invoiceNo || ""} onChange={(e) => setInvForm({ ...invForm, invoiceNo: e.target.value })} /></Field>
+            <Field label="Invoice Date"><Input type="date" value={invForm.issuedAt || ""} onChange={(e) => setInvForm({ ...invForm, issuedAt: e.target.value })} /></Field>
             <Field label="CTC (₹)"><Input type="number" value={invForm.ctc || ""} onChange={(e) => setInvForm({ ...invForm, ctc: e.target.value })} /></Field>
             <Field label="Billing Type">
               <Sel value={invForm.billingType || "PERCENTAGE"} onChange={(e) => setInvForm({ ...invForm, billingType: e.target.value })}>
@@ -230,7 +204,7 @@ export default function AdminPlacements() {
             <Field label="Due Date"><Input type="date" value={invForm.dueDate || ""} onChange={(e) => setInvForm({ ...invForm, dueDate: e.target.value })} /></Field>
             <Field label="Status">
               <Sel value={invForm.status || "Draft"} onChange={(e) => setInvForm({ ...invForm, status: e.target.value })}>
-                <option>Draft</option><option>Unpaid</option><option>Paid</option>
+                <option>Draft</option><option>Unpaid</option><option disabled>Paid (record receipt instead)</option>
               </Sel>
             </Field>
           </div>

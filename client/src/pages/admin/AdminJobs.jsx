@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import api from "../../api/client";
+import api, { fileUrl } from "../../api/client";
 import { useToast } from "../../context/ToastContext";
 import { Btn, Field, Input, Sel, Textarea, Modal, Badge, Empty } from "../../components/ui";
 import Icon from "../../components/Icon";
 
-const defaults = { title: "", clientId: "", status: "Open", salaryMin: "", salaryMax: "", location: "", description: "", workMode: "Hybrid", openPositions: "1", noticePeriodDays: "30", needByDate: "", experienceMin: "", experienceMax: "", skills: "", assignedRecruiters: [] };
+const defaults = { title: "", clientId: "", pocId: "", status: "Open", salaryMin: "", salaryMax: "", location: "", description: "", workMode: "Hybrid", openPositions: "1", noticePeriodDays: "30", needByDate: "", experienceMin: "", experienceMax: "", skills: "", assignedRecruiters: [] };
 
 export default function AdminJobs() {
   const toast = useToast();
@@ -24,8 +24,10 @@ export default function AdminJobs() {
   const save = async () => {
     if (!form.clientId || !form.title) return toast("Client and job title are required", "error");
     try {
-      if (modal === "add") await api.post("/jobs", form);
-      else await api.put(`/jobs/${form.id}`, form);
+      let saved;
+      if (modal === "add") saved = (await api.post("/jobs", form)).data;
+      else saved = (await api.put(`/jobs/${form.id}`, form)).data;
+      if (form.jdUpload) { const fd = new FormData(); fd.append("file", form.jdUpload); await api.post(`/jobs/${saved.id}/jd`, fd, { headers: { "Content-Type": "multipart/form-data" } }); }
       toast(modal === "add" ? "Job added" : "Job updated");
       setModal(null);
       load();
@@ -83,17 +85,18 @@ export default function AdminJobs() {
                     <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
                       <span style={{ fontWeight: 700, fontSize: 15 }}>{j.title}</span>
                       <Badge text={j.status} />
-                      {j.postedByClient && <span style={{ fontSize: 10, background: "#EEF2FF", color: "#6366F1", padding: "1px 6px", borderRadius: 99 }}>Posted by client</span>}
+                      {j.postedByClient && <span style={{ fontSize: 10, background: "#EAF1F6", color: "#356A8A", padding: "1px 6px", borderRadius: 99 }}>Posted by client</span>}
                     </div>
                     <p style={{ margin: "0 0 4px", fontSize: 13, color: "#666" }}>
-                      {cl?.name} · {j.location} · {remaining} of {j.openPositions} open
+                      {cl?.name}{j.poc?.name ? ` · POC: ${j.poc.name}` : ""} · {j.location} · {remaining} of {j.openPositions} open
                     </p>
                     <p style={{ margin: 0, fontSize: 12, color: "#888" }}>{j.skills}</p>
+                    {j.jdFile && <a href={fileUrl(j.jdFile.id)} target="_blank" rel="noreferrer" style={{fontSize:12,color:"#356A8A"}}>View JD: {j.jdFile.filename}</a>}
                   </div>
                   <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                     <button onClick={() => adjust(j, -1)} disabled={remaining <= 0} style={{ border: "1px solid #FCA5A5", background: "#FEF2F2", color: "#DC2626", borderRadius: 6, padding: "4px 8px", fontSize: 11, cursor: "pointer" }}>− Close 1</button>
                     <button onClick={() => adjust(j, 1)} style={{ border: "1px solid #6EE7B7", background: "#F0FDF4", color: "#065F46", borderRadius: 6, padding: "4px 8px", fontSize: 11, cursor: "pointer" }}>+ Add 1</button>
-                    <button onClick={() => { setForm({ ...j, salaryMin: j.salaryMin ?? "", salaryMax: j.salaryMax ?? "" }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366F1", padding: 4 }}><Icon name="edit" size={15} /></button>
+                    <button onClick={() => { setForm({ ...j, salaryMin: j.salaryMin ?? "", salaryMax: j.salaryMax ?? "" }); setModal("edit"); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#356A8A", padding: 4 }}><Icon name="edit" size={15} /></button>
                     <button onClick={() => del(j.id)} style={{ border: "none", background: "none", cursor: "pointer", color: "#EF4444", padding: 4 }}><Icon name="trash" size={15} /></button>
                   </div>
                 </div>
@@ -108,11 +111,12 @@ export default function AdminJobs() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <Field label="Job Title"><Input value={form.title || ""} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
             <Field label="Client">
-              <Sel value={form.clientId || ""} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
+              <Sel value={form.clientId || ""} onChange={(e) => setForm({ ...form, clientId: e.target.value, pocId: "" })}>
                 <option value="">Select…</option>
                 {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Sel>
             </Field>
+            <Field label="Client POC (optional)"><Sel value={form.pocId || ""} onChange={(e) => setForm({ ...form, pocId: e.target.value })}><option value="">Select POC…</option>{(clients.find(c => c.id === form.clientId)?.pocs || []).map(p => <option key={p.id} value={p.id}>{p.name}{p.designation ? ` — ${p.designation}` : ""}{p.isPrimary ? " (Primary)" : ""}</option>)}</Sel></Field>
             <Field label="Location"><Input value={form.location || ""} onChange={(e) => setForm({ ...form, location: e.target.value })} /></Field>
             <Field label="Work Mode">
               <Sel value={form.workMode || "Hybrid"} onChange={(e) => setForm({ ...form, workMode: e.target.value })}>
@@ -127,6 +131,7 @@ export default function AdminJobs() {
             </Field>
           </div>
           <Field label="Skills (comma separated)"><Input value={form.skills || ""} onChange={(e) => setForm({ ...form, skills: e.target.value })} /></Field>
+          <Field label="Job Description document (PDF, DOC, DOCX)"><input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setForm({ ...form, jdUpload: e.target.files?.[0] || null })} />{form.jdFile && <div style={{fontSize:12,marginTop:5}}>Current: {form.jdFile.filename}</div>}</Field>
           <Field label="Description"><Textarea value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
           <Field label="Assigned Recruiters">
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

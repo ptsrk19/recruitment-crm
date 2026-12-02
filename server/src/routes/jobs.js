@@ -2,6 +2,9 @@ const router = require("express").Router();
 const prisma = require("../lib/prisma");
 const { auth, requireRole } = require("../middleware/auth");
 const { todayStr } = require("../lib/dates");
+const multer = require("multer");
+const { extractDocumentText, screenCvAgainstJob } = require("../lib/cv-screening");
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
 
 router.use(auth);
 
@@ -17,8 +20,14 @@ router.get("/", async (req, res) => {
   } else if (req.user.role === "RECRUITER") {
     where.assignedRecruiters = { has: req.user.id };
   }
-  const jobs = await prisma.job.findMany({ where, orderBy: { createdAt: "desc" } });
-  res.json(jobs);
+  const jobs = await prisma.job.findMany({ where, include: { jdFile: { select: { id: true, filename: true, mimeType: true, size: true } }, poc: true }, orderBy: { createdAt: "desc" } });
+  const withAvailability = await Promise.all(jobs.map(async (job) => {
+    const placedCount = await prisma.candidate.count({ where: { orgId: req.user.orgId, jobId: job.id, status: "Placed" } });
+    const remaining = Math.max(0, Number(job.openPositions || 0) - Number(job.closedPositions || 0) - placedCount);
+    const status = remaining === 0 ? "Filled" : job.status === "Filled" ? "Open" : job.status;
+    return { ...job, placedPositions: placedCount, remainingPositions: remaining, status };
+  }));
+  res.json(withAvailability);
 });
 
 router.post("/", async (req, res) => {
@@ -31,12 +40,15 @@ router.post("/", async (req, res) => {
   const client = await prisma.client.findFirst({ where: { id: clientId, orgId: req.user.orgId } });
   if (!client) return res.status(404).json({ error: "Client not found" });
 
+  const pocId = b.pocId || null;
+  if (pocId) { const poc = await prisma.clientPOC.findFirst({ where: { id: pocId, clientId, client: { orgId: req.user.orgId } } }); if (!poc) return res.status(400).json({ error: "Selected POC does not belong to this client" }); }
   const job = await prisma.job.create({
     data: {
       orgId: req.user.orgId,
       clientId,
+      pocId,
       title: b.title,
-      status: b.status || "Open",
+      status: (Number(b.openPositions) || 1) - (Number(b.closedPositions) || 0) <= 0 ? "Filled" : (b.status || "Open"),
       salaryMin: b.salaryMin ? Number(b.salaryMin) : null,
       salaryMax: b.salaryMax ? Number(b.salaryMax) : null,
       location: b.location || null,
@@ -56,6 +68,19 @@ router.post("/", async (req, res) => {
     },
   });
   res.status(201).json(job);
+});
+
+
+router.post("/:id/jd", requireRole("ADMIN"), upload.single("file"), async (req, res) => {
+  const job = await prisma.job.findFirst({ where: { id: req.params.id, orgId: req.user.orgId } });
+  if (!job) return res.status(404).json({ error: "Job not found" });
+  if (!req.file) return res.status(400).json({ error: "Choose a JD document to upload" });
+  const ext = (req.file.originalname || "").toLowerCase().split(".").pop();
+  if (!["pdf", "doc", "docx"].includes(ext)) return res.status(400).json({ error: "JD must be PDF, DOC or DOCX" });
+  const text = await extractDocumentText(req.file.buffer, ext);
+  const file = await prisma.fileAsset.create({ data: { orgId: req.user.orgId, filename: req.file.originalname, mimeType: req.file.mimetype || "application/octet-stream", size: req.file.size, data: req.file.buffer } });
+  await prisma.job.update({ where: { id: job.id }, data: { jdFileId: file.id, jdText: text || null } });
+  res.status(201).json({ id: file.id, filename: file.filename, jdTextAvailable: Boolean(text) });
 });
 
 async function loadScopedJob(req) {
@@ -87,9 +112,15 @@ router.put("/:id", async (req, res) => {
   // Only admins may reassign recruiters or the owning client.
   if (req.user.role === "ADMIN") {
     if (b.clientId) data.clientId = b.clientId;
+    if (b.pocId !== undefined) {
+      if (b.pocId) { const poc = await prisma.clientPOC.findFirst({ where: { id: b.pocId, clientId: b.clientId || existing.clientId, client: { orgId: req.user.orgId } } }); if (!poc) return res.status(400).json({ error: "Selected POC does not belong to this client" }); }
+      data.pocId = b.pocId || null;
+    }
     if (b.assignedRecruiters) data.assignedRecruiters = b.assignedRecruiters;
   }
-  const job = await prisma.job.update({ where: { id: existing.id }, data });
+  const remaining = Math.max(0, Number(data.openPositions ?? existing.openPositions) - Number(data.closedPositions ?? existing.closedPositions));
+  if (remaining === 0) data.status = "Filled";
+  const job = await prisma.job.update({ where: { id: existing.id }, data, include: { poc: true } });
   res.json(job);
 });
 
@@ -107,7 +138,7 @@ router.post("/:id/adjust-positions", async (req, res) => {
     const log = [...(existing.closureLog || []), { date: todayStr(), count: Math.abs(d), reason: reason || "Reduced", notes: notes || "" }];
     data = { closedPositions: newClosed, status: remaining === 0 ? "Filled" : existing.status, closureLog: log };
   } else if (d > 0) {
-    data = { openPositions: existing.openPositions + d };
+    data = { openPositions: existing.openPositions + d, status: "Open" };
   } else {
     return res.status(400).json({ error: "delta must be non-zero" });
   }
