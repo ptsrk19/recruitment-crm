@@ -13,6 +13,12 @@ CREATE TABLE "ClientPOC" (
 
 ALTER TABLE "Job" ADD COLUMN "pocId" TEXT;
 
+-- Preserve the existing single contact fields as a primary POC.
+INSERT INTO "ClientPOC" ("id", "clientId", "name", "email", "phone", "isPrimary")
+SELECT 'legacy_poc_' || "id", "id", "contact", "email", "phone", true
+FROM "Client"
+WHERE COALESCE(NULLIF("contact", ''), NULLIF("email", ''), NULLIF("phone", '')) IS NOT NULL;
+
 CREATE INDEX "ClientPOC_clientId_idx" ON "ClientPOC"("clientId");
 
 ALTER TABLE "ClientPOC"
