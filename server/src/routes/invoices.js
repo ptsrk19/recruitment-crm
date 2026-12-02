@@ -51,7 +51,7 @@ router.put("/:id", requireRole("ADMIN"), async (req, res) => {
   if(existing.published && ["ctc","billingType","billingRate","issuedAt","clientGstin"].some(k=>b[k]!==undefined)) return res.status(409).json({error:"Published invoice financial details are locked because they have already been posted to the accounting ledger. Use a credit note/adjustment workflow."});
   if(b.status==="Paid"&&existing.status!=="Paid") return res.status(400).json({error:"Do not mark an invoice paid manually. Record the actual receipt so the bank/cash and ledger entries are created."});
   if (b.invoiceNo !== undefined && !String(b.invoiceNo).trim()) return res.status(400).json({ error: "Invoice number cannot be empty." });
-  if (b.issuedAt !== undefined && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(b.issuedAt))) return res.status(400).json({ error: "Enter a valid invoice date." });
+  if (b.issuedAt !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.issuedAt))) return res.status(400).json({ error: "Enter a valid invoice date." });
 
   // Recompute GST server-side whenever ctc/billingRate/status change, using the
   // same state-aware logic as generation — never trust a client-supplied total.
@@ -104,7 +104,7 @@ router.post("/:id/payments", requireRole("ADMIN"), async (req, res) => {
   const referenceNo = String(b.referenceNo || "").trim();
   const bankAccountId = String(b.bankAccountId || "").trim();
   if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "Enter a valid payment amount." });
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate + "T00:00:00Z")) || new Date(paymentDate + "T00:00:00Z").toISOString().slice(0,10) !== paymentDate) return res.status(400).json({ error: "Enter a valid payment date." });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate + "T00:00:00Z")) || new Date(paymentDate + "T00:00:00Z").toISOString().slice(0,10) !== paymentDate) return res.status(400).json({ error: "Enter a valid payment date." });
   if (bankAccountId && !referenceNo) return res.status(400).json({ error: "Enter the bank reference number / UTR for this receipt." });
   const payments = await prisma.invoicePayment.findMany({ where: { orgId: req.user.orgId, invoiceId: invoice.id } });
   const alreadyPaid = payments.reduce((sum, p) => sum + p.amount, 0);
