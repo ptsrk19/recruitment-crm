@@ -20,7 +20,7 @@ router.get("/", async (req, res) => {
   } else if (req.user.role === "RECRUITER") {
     where.assignedRecruiters = { has: req.user.id };
   }
-  const jobs = await prisma.job.findMany({ where, include: { jdFile: { select: { id: true, filename: true, mimeType: true, size: true } } }, orderBy: { createdAt: "desc" } });
+  const jobs = await prisma.job.findMany({ where, include: { jdFile: { select: { id: true, filename: true, mimeType: true, size: true } }, poc: true }, orderBy: { createdAt: "desc" } });
   const withAvailability = await Promise.all(jobs.map(async (job) => {
     const placedCount = await prisma.candidate.count({ where: { orgId: req.user.orgId, jobId: job.id, status: "Placed" } });
     const remaining = Math.max(0, Number(job.openPositions || 0) - Number(job.closedPositions || 0) - placedCount);
@@ -40,10 +40,13 @@ router.post("/", async (req, res) => {
   const client = await prisma.client.findFirst({ where: { id: clientId, orgId: req.user.orgId } });
   if (!client) return res.status(404).json({ error: "Client not found" });
 
+  const pocId = b.pocId || null;
+  if (pocId) { const poc = await prisma.clientPOC.findFirst({ where: { id: pocId, clientId, client: { orgId: req.user.orgId } } }); if (!poc) return res.status(400).json({ error: "Selected POC does not belong to this client" }); }
   const job = await prisma.job.create({
     data: {
       orgId: req.user.orgId,
       clientId,
+      pocId,
       title: b.title,
       status: (Number(b.openPositions) || 1) - (Number(b.closedPositions) || 0) <= 0 ? "Filled" : (b.status || "Open"),
       salaryMin: b.salaryMin ? Number(b.salaryMin) : null,
@@ -109,11 +112,15 @@ router.put("/:id", async (req, res) => {
   // Only admins may reassign recruiters or the owning client.
   if (req.user.role === "ADMIN") {
     if (b.clientId) data.clientId = b.clientId;
+    if (b.pocId !== undefined) {
+      if (b.pocId) { const poc = await prisma.clientPOC.findFirst({ where: { id: b.pocId, clientId: b.clientId || existing.clientId, client: { orgId: req.user.orgId } } }); if (!poc) return res.status(400).json({ error: "Selected POC does not belong to this client" }); }
+      data.pocId = b.pocId || null;
+    }
     if (b.assignedRecruiters) data.assignedRecruiters = b.assignedRecruiters;
   }
   const remaining = Math.max(0, Number(data.openPositions ?? existing.openPositions) - Number(data.closedPositions ?? existing.closedPositions));
   if (remaining === 0) data.status = "Filled";
-  const job = await prisma.job.update({ where: { id: existing.id }, data });
+  const job = await prisma.job.update({ where: { id: existing.id }, data, include: { poc: true } });
   res.json(job);
 });
 
