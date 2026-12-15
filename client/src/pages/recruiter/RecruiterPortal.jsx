@@ -110,6 +110,7 @@ function RecruiterOpenings() {
   const [clients, setClients] = useState([]);
   const [submitModal, setSubmitModal] = useState(null);
   const [form, setForm] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const load = () => {
     api.get("/jobs").then((res) => setJobs(res.data.filter((j) => j.status === "Open")));
@@ -118,15 +119,19 @@ function RecruiterOpenings() {
   useEffect(load, []);
 
   const submit = async () => {
-    if (!form.name || !form.email) return toast("Candidate name and email are required", "error");
+    if (isSubmitting || !submitModal) return;
+    if (!form.name?.trim() || !form.email?.trim()) return toast("Candidate name and email are required", "error");
+    setIsSubmitting(true);
     try {
       const tags = form.tags ? form.tags.split(",").map((t) => t.trim()).filter(Boolean) : [];
-      await api.post("/candidates", { ...form, tags, jobId: submitModal.id, clientId: submitModal.clientId });
+      await api.post("/candidates", { ...form, name: form.name.trim(), email: form.email.trim(), tags, jobId: submitModal.id, clientId: submitModal.clientId });
       toast("Candidate submitted");
       setSubmitModal(null);
       setForm({});
     } catch (e) {
-      toast(e.message, "error");
+      toast(e.message || "Candidate could not be submitted. Please try again.", "error");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -162,7 +167,7 @@ function RecruiterOpenings() {
           <Field label="Skills (comma separated)"><Input value={form.tags || ""} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
             <Btn variant="secondary" onClick={() => setSubmitModal(null)}>Cancel</Btn>
-            <Btn onClick={submit}>Submit</Btn>
+            <Btn disabled={isSubmitting} onClick={submit}>{isSubmitting ? "Submitting…" : "Submit"}</Btn>
           </div>
         </Modal>
       )}

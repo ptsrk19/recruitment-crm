@@ -32,59 +32,79 @@ router.get("/", async (req, res) => {
 });
 
 router.post("/", requireRole("ADMIN", "RECRUITER"), async (req, res) => {
-  const b = req.body || {};
-  if (!b.name || !b.email) return res.status(400).json({ error: "Candidate name and email are required" });
-  if (b.status === "Offer" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc || b.expectedCtc) > 0) || !b.offerDoj)) {
-    return res.status(400).json({ error: "To save a candidate at Offer stage, select a client and job, and enter expected DOJ and expected/offered CTC." });
+  try {
+    const b = req.body || {};
+    if (!b.name || !b.email) return res.status(400).json({ error: "Candidate name and email are required" });
+    if (b.status === "Offer" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc || b.expectedCtc) > 0) || !b.offerDoj)) {
+      return res.status(400).json({ error: "To save a candidate at Offer stage, select a client and job, and enter expected DOJ and expected/offered CTC." });
+    }
+    if (b.status === "Placed" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc) > 0) || !b.confirmedDoj)) {
+      return res.status(400).json({ error: "To add a candidate as Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
+    }
+
+    const c = await prisma.$transaction(async (tx) => {
+      if (b.clientId && b.jobId) {
+        const job = await tx.job.findFirst({ where: { id: b.jobId, orgId: req.user.orgId, clientId: b.clientId } });
+        if (!job) {
+          const error = new Error("The selected job does not belong to the selected client.");
+          error.status = 400;
+          throw error;
+        }
+      }
+
+      const recruiterId = req.user.role === "RECRUITER" ? req.user.id : b.recruiterId || null;
+      const candidate = await tx.candidate.create({
+        data: {
+          orgId: req.user.orgId,
+          clientId: b.clientId || null,
+          jobId: b.jobId || null,
+          recruiterId,
+          name: b.name.trim(),
+          email: b.email.trim(),
+          phone: b.phone || null,
+          role: b.role || null,
+          status: b.status || "CV Submitted",
+          aiScore: b.aiScore ? Number(b.aiScore) : null,
+          tags: Array.isArray(b.tags) ? b.tags : [],
+          notes: b.notes || null,
+          currentCtc: b.currentCtc != null && b.currentCtc !== "" ? Number(b.currentCtc) : null,
+          yearsExperience: b.yearsExperience != null && b.yearsExperience !== "" ? Number(b.yearsExperience) : null,
+          expectedCtc: b.expectedCtc != null && b.expectedCtc !== "" ? Number(b.expectedCtc) : null,
+          noticePeriod: b.noticePeriod || null,
+          noticePeriodOther: b.noticePeriodOther || null,
+          lastWorkingDate: b.lastWorkingDate || null,
+          offerDoj: b.offerDoj || null,
+          offeredCtc: b.offeredCtc != null && b.offeredCtc !== "" ? Number(b.offeredCtc) : null,
+          confirmedDoj: b.confirmedDoj || null,
+          createdAt: b.createdAt || todayStr(),
+        },
+        include: includeFiles,
+      });
+
+      await tx.activity.create({
+        data: { orgId: req.user.orgId, type: "CV Submitted", candidateId: candidate.id, jobId: candidate.jobId, date: candidate.createdAt, note: `${candidate.name} submitted`, byRecruiter: req.user.role === "RECRUITER" },
+      });
+
+      if (candidate.status === "Placed") {
+        const client = await tx.client.findFirst({ where: { id: candidate.clientId, orgId: req.user.orgId } });
+        if (!client) throw new Error("Candidate client was not found.");
+        const ctc = Number(candidate.offeredCtc || candidate.expectedCtc);
+        const doj = candidate.confirmedDoj || candidate.offerDoj;
+        const { fee, billingType, billingRate } = computeFee(client, ctc);
+        const billRaiseDate = client.invoiceTrigger === "DAYS_AFTER_JOINING"
+          ? addDays(doj, Math.max(0, Number(client.invoiceTriggerDays) || 0)) : doj;
+        await tx.placement.create({ data: { orgId: req.user.orgId, candidateId: candidate.id, jobId: candidate.jobId, clientId: candidate.clientId, ctc, billingType, billingRate, fee, startDate: doj, billRaiseDate, placedAt: todayStr() } });
+      }
+      return candidate;
+    });
+
+    res.status(201).json(c);
+  } catch (err) {
+    console.error("[POST /api/candidates] Candidate submission failed:", err);
+    res.status(err.status || 500).json({
+      error: err.status ? err.message : "Candidate could not be submitted. Please try again. If this continues, contact your administrator.",
+    });
   }
-  if (b.status === "Placed" && (!b.clientId || !b.jobId || !(Number(b.offeredCtc) > 0) || !b.confirmedDoj)) {
-    return res.status(400).json({ error: "To add a candidate as Placed, select a client and job, and enter offered CTC and confirmed DOJ." });
-  }
-  if (b.clientId && b.jobId) {
-    const job = await prisma.job.findFirst({ where: { id: b.jobId, orgId: req.user.orgId, clientId: b.clientId } });
-    if (!job) return res.status(400).json({ error: "The selected job does not belong to the selected client." });
-  }
-  const recruiterId = req.user.role === "RECRUITER" ? req.user.id : b.recruiterId || null;
-  const c = await prisma.candidate.create({
-    data: {
-      orgId: req.user.orgId,
-      clientId: b.clientId || null,
-      jobId: b.jobId || null,
-      recruiterId,
-      name: b.name,
-      email: b.email,
-      phone: b.phone || null,
-      role: b.role || null,
-      status: b.status || "CV Submitted",
-      aiScore: b.aiScore ? Number(b.aiScore) : null,
-      tags: b.tags || [],
-      notes: b.notes || null,
-      currentCtc: b.currentCtc != null && b.currentCtc !== "" ? Number(b.currentCtc) : null,
-      yearsExperience: b.yearsExperience != null && b.yearsExperience !== "" ? Number(b.yearsExperience) : null,
-      expectedCtc: b.expectedCtc != null && b.expectedCtc !== "" ? Number(b.expectedCtc) : null,
-      noticePeriod: b.noticePeriod || null,
-      noticePeriodOther: b.noticePeriodOther || null,
-      lastWorkingDate: b.lastWorkingDate || null,
-      offerDoj: b.offerDoj || null,
-      offeredCtc: b.offeredCtc != null && b.offeredCtc !== "" ? Number(b.offeredCtc) : null,
-      confirmedDoj: b.confirmedDoj || null,
-      createdAt: b.createdAt || todayStr(),
-    },
-    include: includeFiles,
-  });
-  await prisma.activity.create({
-    data: { orgId: req.user.orgId, type: "CV Submitted", candidateId: c.id, jobId: c.jobId, date: c.createdAt, note: `${c.name} submitted`, byRecruiter: req.user.role === "RECRUITER" },
-  });
-  if (c.status === "Placed") {
-    const client = await prisma.client.findFirst({ where: { id: c.clientId, orgId: req.user.orgId } });
-    const ctc = Number(c.offeredCtc || c.expectedCtc);
-    const doj = c.confirmedDoj || c.offerDoj;
-    const { fee, billingType, billingRate } = computeFee(client, ctc);
-    const billRaiseDate = client.invoiceTrigger === "DAYS_AFTER_JOINING"
-      ? addDays(doj, Math.max(0, Number(client.invoiceTriggerDays) || 0)) : doj;
-    await prisma.placement.create({ data: { orgId: req.user.orgId, candidateId: c.id, jobId: c.jobId, clientId: c.clientId, ctc, billingType, billingRate, fee, startDate: doj, billRaiseDate, placedAt: todayStr() } });
-  }
-  res.status(201).json(c);
 });
 
 async function loadScoped(req) {
