@@ -7,6 +7,9 @@ router.use(auth);
 
 const STAGES = ["CV Submitted", "Screening", "Interview", "Offer", "Placed", "Rejected", "Withdrawn"];
 
+// Financial and organisation-wide reports are restricted to administrators.
+const ADMIN_ONLY_REPORTS = new Set(["placements", "invoices", "clients", "recruiterPerformance", "ageing"]);
+
 // Field catalog is explicit: only safe, useful business fields are exportable.
 // Raw file bytes, authentication secrets and password hashes are never report fields.
 const FIELD_CONFIG = {
