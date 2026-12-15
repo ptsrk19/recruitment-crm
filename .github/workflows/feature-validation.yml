@@ -1,9 +1,10 @@
-name: Feature branch validation
-# Validate current branch accounting and client changes after each update.
+name: Repository validation
 on:
   push:
     branches:
+      - main
       - feature/candidate-billing-workflow
+      - audit/main-branch-hardening
   pull_request:
     branches:
       - main
@@ -23,12 +24,14 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - name: Check server JavaScript syntax
+        run: find src prisma -type f -name '*.js' -print0 | xargs -0 -n1 node --check
       - run: npx prisma validate
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/testdb
-      - name: Generate Prisma schema SQL for isolated staging review
+      - name: Verify migration SQL can be generated from the Prisma schema
         run: npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > /tmp/staging-schema.sql
-      - name: Upload generated staging schema SQL
+      - name: Upload generated schema SQL
         uses: actions/upload-artifact@v4
         with:
           name: staging-schema-sql
@@ -47,7 +50,7 @@ jobs:
           node-version: 20
           cache: npm
           cache-dependency-path: client/package-lock.json
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - run: npm run build
         env:
           VITE_API_URL: https://example.invalid/api
