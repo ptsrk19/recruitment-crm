@@ -11,8 +11,9 @@ services:
     runtime: node
     plan: free
     rootDir: server
-    buildCommand: npm install && npm run build
-    startCommand: npm start
+    buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build
+    # Apply versioned schema changes before accepting traffic.
+    startCommand: npx prisma migrate deploy && npm start
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
@@ -31,7 +32,7 @@ services:
     name: recruitment-crm-web
     runtime: static
     rootDir: client
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build
     staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
