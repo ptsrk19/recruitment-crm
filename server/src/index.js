@@ -1,6 +1,7 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const { wrapAsyncRouteHandlers } = require("./lib/asyncRouteErrors");
 
 if (!process.env.JWT_SECRET) {
   console.error("FATAL: JWT_SECRET is not set. Refusing to start with an insecure default.");
@@ -43,8 +44,12 @@ app.use("/api/reports", require("./routes/reports"));
 app.use("/api/accounting", require("./routes/accounting"));
 app.use("/api/dashboard", require("./routes/dashboard"));
 
-// Centralized error handler — multer file-too-large errors, CORS rejections,
-// and any uncaught route error land here instead of leaking a stack trace.
+// Express 4 does not forward rejected promises from async route handlers.
+// Wrap every async endpoint so failures reach the centralized error handler.
+wrapAsyncRouteHandlers(app);
+
+// Centralized error handler — route failures, multer file-too-large errors,
+// and CORS rejections return controlled JSON responses.
 app.use((err, req, res, next) => {
   if (err && err.message === "Not allowed by CORS") return res.status(403).json({ error: "Not allowed by CORS" });
   if (err && err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: "File is too large (max 8MB)" });
